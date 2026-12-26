@@ -32,7 +32,7 @@ AKHIR = datetime(2027, 1, 1)
 PER_HARI, BATAS_CLAUDE, JEDA_GAGAL = 3, 900, 3600
 RUMAH = Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes-affiliate")
 KODE = Path(__file__).resolve().parent
-LAYANAN = {"Bot Telegram": "ai.hermes.gateway-72ba6b27", "Dashboard": "id.kantoraffiliate.dasbor", "Sambungan HP": "id.kantoraffiliate.hp"}
+LAYANAN = {"Bot Telegram": "ai.hermes.gateway-72ba6b27", "Dashboard": "id.kantoraffiliate.dasbor", "Sambungan HP": "id.kantoraffiliate.hp", "Pembuat video": "id.kantoraffiliate.video", "Bot Claude": "id.kantoraffiliate.claude"}
 # Gangguan luar: tidak bisa diperbaiki lewat kode, jadi jatah Claude tidak dipakai.
 LUAR = re.compile(r"\b(429|401|402|403|50[0234])\b|quota|kuota|rate.?limit|time[ds]? ?-?out|URLError|Connect(ion)?Error|NetworkError|RemoteDisconnected"
                   r"|getaddrinfo|nodename|SSL|overloaded|insufficient|tidak ada kepastian|terputus saat berjalan|sebagian pesan", re.I)
@@ -191,7 +191,7 @@ def sidik_dari(teks: str) -> str:
 
 def layanan_mati() -> list[str]:
     ada = {b.split("\t")[2]: b.split("\t")[0] for b in jalankan("/bin/launchctl", "list").stdout.splitlines() if b.count("\t") == 2}
-    mati = [n for n, l in LAYANAN.items() if not ada.get(l, "-").isdigit()]
+    mati = [n for n, l in LAYANAN.items() if not ada.get(l, "-").isdigit() and (n != "Bot Claude" or (inti.rumah() / "claude.json").exists())]
     if "Dashboard" not in mati:
         try:
             urllib.request.urlopen("http://127.0.0.1:8866/", timeout=10).read(1)
@@ -219,7 +219,7 @@ def cari(st: dict) -> list[tuple[str, str, str]]:
         kepala = c.split("\n", 1)[0]
         if re.search(r" (ERROR|CRITICAL) ", kepala):
             temuan.append((sidik_dari(c), "Eror di log: " + bersih(kepala.split(": ", 1)[-1])[:120], c))
-    for nama, l in (("dasbor.error.log", "Dashboard"), ("hp.error.log", "Sambungan HP")):
+    for nama, l in (("dasbor.error.log", "Dashboard"), ("hp.error.log", "Sambungan HP"), ("video.error.log", "Pembuat video"), ("claude.error.log", "Bot Claude")):
         t = berkas_log(nama, st)
         if "Traceback" in t:
             temuan.append((sidik_dari(t), f"Eror di {l}", t[-6000:]))
@@ -238,7 +238,7 @@ def cari(st: dict) -> list[tuple[str, str, str]]:
     st["mati"] = hitung
     for n, k in hitung.items():
         if k == 3:  # tiga pemeriksaan berturut-turut, supaya restart biasa tidak dianggap eror
-            log = "gateway.error.log" if n in ("Bot Telegram", "Pekerja kantor") else "dasbor.error.log" if n == "Dashboard" else "hp.error.log"
+            log = "gateway.error.log" if n in ("Bot Telegram", "Pekerja kantor") else "dasbor.error.log" if n == "Dashboard" else "video.error.log" if n == "Pembuat video" else "claude.error.log" if n == "Bot Claude" else "hp.error.log"
             try:
                 ekor = (RUMAH / "logs" / log).read_text(errors="replace")[-5000:]
             except OSError:

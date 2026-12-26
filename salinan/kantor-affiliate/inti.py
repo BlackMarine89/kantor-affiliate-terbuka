@@ -45,6 +45,10 @@ CREATE TABLE IF NOT EXISTS usulan(
 CREATE TABLE IF NOT EXISTS kejadian_hp(id INTEGER PRIMARY KEY, isi TEXT NOT NULL, waktu TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS setelan(kunci TEXT PRIMARY KEY, nilai TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS ide(produk_id INTEGER NOT NULL REFERENCES produk(id), versi INTEGER NOT NULL, pola TEXT NOT NULL, link TEXT NOT NULL, oleh_id TEXT NOT NULL, oleh_nama TEXT NOT NULL, waktu TEXT NOT NULL, PRIMARY KEY(produk_id, versi));
+CREATE TABLE IF NOT EXISTS klip(
+  id INTEGER PRIMARY KEY, konten_id INTEGER REFERENCES konten(id), arahan TEXT NOT NULL DEFAULT '', judul TEXT NOT NULL DEFAULT '',
+  adegan TEXT NOT NULL DEFAULT '', prompt TEXT NOT NULL DEFAULT '', maju TEXT NOT NULL DEFAULT '', galat TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL CHECK(status IN('menulis','antri','jalan','selesai','gagal','batal')), lama REAL, oleh_nama TEXT NOT NULL, waktu REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS perubahan(id INTEGER PRIMARY KEY, kunci TEXT NOT NULL, lama TEXT, baru TEXT, oleh_id TEXT NOT NULL, oleh_nama TEXT NOT NULL, waktu TEXT NOT NULL, batal INTEGER NOT NULL DEFAULT 0);
 """
 
@@ -91,6 +95,14 @@ def siapkan():
     with buka() as db:
         db.execute("PRAGMA journal_mode=WAL")
         db.executescript(SKEMA)
+        ada = {r[1] for r in db.execute("PRAGMA table_info(klip)")}
+        for nama, jenis in (("mesin", "TEXT NOT NULL DEFAULT ''"), ("ulang", "INTEGER NOT NULL DEFAULT 0"), ("cek", "TEXT NOT NULL DEFAULT ''")):
+            if nama not in ada:
+                try:
+                    db.execute(f"ALTER TABLE klip ADD COLUMN {nama} {jenis}")
+                except sqlite3.OperationalError as e:  # layanan lain menambahkannya lebih dulu
+                    if "duplicate column" not in str(e):
+                        raise
 
 
 def kini() -> str:
@@ -179,11 +191,11 @@ def skor(p) -> dict:
 
 
 def ambil(db, tabel: str, id_: int):
-    if tabel not in ("produk", "konten"):
+    if tabel not in ("produk", "konten", "klip"):
         raise ValueError(tabel)
     r = db.execute(f"SELECT * FROM {tabel} WHERE id=?", (id_,)).fetchone()
     if r is None:
-        raise Salah(f"{'P' if tabel == 'produk' else 'K'}{id_} tidak ditemukan.")
+        raise Salah(f"{ {'produk': 'P', 'konten': 'K', 'klip': 'V'}[tabel]}{id_} tidak ditemukan.")
     return r
 
 
@@ -223,7 +235,7 @@ def pulihkan_macet(batas: float = 1200):
     """Pekerjaan yang terputus. Pembuatan konten aman diulang; pengiriman pesan tidak, jadi hanya ditandai."""
     with ubah() as db:
         lama = time.time() - batas
-        db.execute("UPDATE pekerjaan SET status='antri' WHERE status='jalan' AND jenis IN('konten','usul','mingguan') AND coba<3 AND diubah<?", (lama,))
+        db.execute("UPDATE pekerjaan SET status='antri' WHERE status='jalan' AND jenis IN('konten','usul','mingguan','klip','cek_klip') AND coba<3 AND diubah<?", (lama,))
         db.execute("UPDATE pekerjaan SET status='perlu_dicek',galat='terputus saat berjalan' WHERE status='jalan' AND diubah<?", (lama,))
 
 
@@ -261,6 +273,7 @@ def putuskan(kode: str, id_: int, putusan: str, oleh_id: str, oleh_nama: str, al
             antre(db, f"konten:P{r['produk_id']}:{v}", "konten", {"produk": r["produk_id"], "versi": v, "catatan": alasan, "dari": id_})
             return f"K{id_} dikembalikan. Agen Konten menulis versi {v}."
         if kode == "K" and putusan == "setuju":
+            antre(db, f"paket:K{id_}", "paket", {"konten": id_})
             return f"K{id_} disetujui oleh {oleh_nama}. Silakan posting, lalu kirim: /tayang K{id_} <link posting>"
         return f"{kode}{id_} ditolak oleh {oleh_nama}."
 

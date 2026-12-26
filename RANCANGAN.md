@@ -175,3 +175,10 @@ Komentar atau DM massal, akun palsu, pembelian sendiri untuk komisi, dan testimo
 - Repo ini publik. Unggah perubahan dengan `./simpan-github.sh "catatan"`. Data pribadi diganti contoh memakai `~/.hermes-affiliate/samaran.txt`, dan skrip berhenti bila masih ada kunci atau data pribadi yang ikut.
 - Kode yang berjalan tetap di `~/.hermes-affiliate`; folder `salinan/` hanya salinannya. Kunci API, login, dan database tidak diunggah.
 - Masukan yang digabung di GitHub tidak otomatis terpasang di kantor. Periksa, pasang ke `~/.hermes-affiliate`, lalu simpan dengan `--sudah-dipasang`.
+
+## Video suasana dan bot Claude
+
+- `/video` di topik Sosial Media membuat klip suasana 5 detik untuk latar konten (`video.py`, layanan `id.kantoraffiliate.video`). Mesinnya LTX, cadangannya WanGP; keduanya dipasang terpisah dan lokasinya ditulis di `kantor/ltx.json` dan `kantor/wangp.json`. Program itu tidak ikut di repo ini dan punya lisensi sendiri.
+- Kantor menunggu bila LTX atau WanGP sedang dipakai orang. Tiap klip diperiksa model gambar; bentuk yang berubah aneh dibuat ulang paling banyak dua kali.
+- Klip dikirim ke Telegram dengan keterangan bahwa ini buatan AI. Manusia yang menggabungkan dan memposting.
+- Bot Telegram kedua meneruskan pesan di topik Claude ke sesi Claude Code yang sedang terbuka (`claude_grup.py`, layanan `id.kantoraffiliate.claude`). Hanya pengguna terdaftar, tulisan saja, 60 pesan per 24 jam, dan berhenti setelah 31 Desember 2026. Pesan grup dianggap data, bukan persetujuan Pemilik.

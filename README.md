@@ -20,6 +20,7 @@ Status: tahap awal, berjalan di satu Mac. **Masukan sangat diterima**, termasuk 
 | Setujui konten | Manusia | `/setuju K1`, `/revisi K1 catatan`, `/tolak K1 alasan` |
 | Rekam dan posting | Manusia | `/tayang K1 link` |
 | Catat komisi | Manusia | `/komisi K1 12500 NOMORPESANAN` |
+| Buat klip suasana (opsional) | Agen AI | `/video` |
 
 `P` berarti produk dan `K` berarti konten. Perintah lain: `/papan`, `/ide`, `/atur`, `/jadwal`, `/hp`, `/perbaikan`.
 
@@ -44,9 +45,9 @@ Uji tidak memerlukan kunci API, Telegram, atau Hermes. Perlu Python 3.9 ke atas:
 for f in salinan/kantor-affiliate/uji/uji_*.py uji/uji_*.py; do python3 -B "$f" || echo "GAGAL: $f"; done
 ```
 
-Satu uji di `uji_hp.py` memerlukan ffmpeg di `/opt/homebrew/bin/ffmpeg`.
+`uji_video.py` dan satu uji di `uji_hp.py` memerlukan ffmpeg di `/opt/homebrew/bin/ffmpeg`. `uji_video.py` juga memakai `caffeinate`, yang hanya ada di macOS.
 
-Untuk menjalankan kantornya sendiri diperlukan macOS dan Hermes. Belum ada pemasang otomatis. ID Telegram, ID grup, dan `/Users/NAMA` di repo ini hanya contoh; ganti dengan milik Anda. Kunci API disimpan di `~/.hermes-affiliate/.env` dan tidak pernah masuk repo.
+Untuk menjalankan kantornya sendiri diperlukan macOS dan Hermes. Belum ada pemasang otomatis. `/video` memerlukan LTX atau WanGP yang dipasang terpisah, dengan lisensinya masing-masing. ID Telegram, ID grup, dan `/Users/NAMA` di repo ini hanya contoh; ganti dengan milik Anda. Kunci API disimpan di `~/.hermes-affiliate/.env` dan tidak pernah masuk repo.
 
 Dashboard tidak memakai kata sandi. Jangan membukanya ke internet.
 

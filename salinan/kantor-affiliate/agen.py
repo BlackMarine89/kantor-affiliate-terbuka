@@ -9,12 +9,15 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import uuid
 from datetime import datetime
 
-from . import inti, masuk, riset, shopee
+from . import inti, masuk, riset, shopee, video
 
 log = logging.getLogger("kantor_affiliate")
 PENULIS = {"provider": "gemini", "model": "gemini-3.5-flash-lite"}
+# Diuji 26 Des 2026: menandai semua klip rusak dan meloloskan semua klip bagus. Gemini meloloskan sebagian klip rusak, jadi tidak dipakai sebagai cadangannya.
+PEMERIKSA_KLIP = {"provider": "openrouter", "model": "deepseek/deepseek-v4.1-flash"}
 
 SKEMA_KONTEN = {"type": "object", "additionalProperties": False, "required": ["hook", "naskah", "caption", "gambar"],
                 "properties": {"hook": {"type": "string"}, "naskah": {"type": "string"}, "caption": {"type": "string"},
@@ -120,6 +123,14 @@ class Kantor:
             log.warning("model gagal untuk %s: %s", tujuan, type(galat).__name__)
         raise galat
 
+    def _lihat(self, aturan, gambar, skema, tujuan):
+        """Menilai gambar JPEG. Jawaban dari model lain ditolak, karena belum terbukti bisa menilai."""
+        r = self.ctx.llm.complete_structured(instructions=aturan, input=[{"type": "image", "data": g, "mime_type": "image/jpeg"} for g in gambar],
+                                             json_schema=skema, schema_name=tujuan, purpose=f"kantor.{tujuan}", timeout=120, max_tokens=6000, **PEMERIKSA_KLIP)
+        if "deepseek" not in str(r.model) or not isinstance(r.parsed, dict) or not all(k in r.parsed for k in skema["required"]):
+            raise RuntimeError("pemeriksa klip tidak menjawab")
+        return r.parsed
+
     def _periksa(self, produk, data, isi, pernah):
         masalah = inti.cek_aturan(produk, isi, pernah)
         kalimat = pecah(isi)
@@ -171,10 +182,14 @@ class Kantor:
         inti.simpan_konten(p["id"], d["versi"], isi, masalah, model)
 
     # ----- Telegram -----
-    def kirim(self, topik: str, teks: str):
+    def _tujuan(self, topik: str):
         token, grup, id_topik = self.kunci("TELEGRAM_BOT_TOKEN"), self.setelan("grup"), (self.setelan("topik") or {}).get(topik)
         if not (token and grup and id_topik):
             raise RuntimeError("setelan Telegram kantor belum lengkap")
+        return token, grup, id_topik
+
+    def kirim(self, topik: str, teks: str):
+        token, grup, id_topik = self._tujuan(topik)
         for i in range(0, len(teks), 4000):
             badan = json.dumps({"chat_id": grup, "message_thread_id": id_topik, "text": teks[i:i + 4000],
                                 "link_preview_options": {"is_disabled": True}}).encode()
@@ -188,6 +203,39 @@ class Kantor:
                 raise RuntimeError(f"Telegram menolak pesan ({e.code})") from None
             except Exception as e:  # tanpa jawaban; jangan sertakan alamat karena memuat token
                 raise Ragu(f"tidak ada kepastian dari Telegram ({type(e).__name__})") from None
+
+    def kirim_video(self, topik: str, berkas, teks: str):
+        token, grup, id_topik = self._tujuan(topik)
+        isi = berkas.read_bytes()
+        if len(isi) > 49_000_000:
+            raise RuntimeError("video lebih besar dari batas Telegram")
+        batas = uuid.uuid4().hex
+        kolom = {"chat_id": grup, "message_thread_id": id_topik, "caption": teks[:1024], "supports_streaming": "true", "width": 1080, "height": 1920}
+        badan = b"".join(f'--{batas}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k, v in kolom.items()) + \
+            f'--{batas}\r\nContent-Disposition: form-data; name="video"; filename="{berkas.name}"\r\nContent-Type: video/mp4\r\n\r\n'.encode() + isi + f"\r\n--{batas}--\r\n".encode()
+        req = urllib.request.Request(f"https://api.telegram.org/bot{token}/sendVideo", badan, {"Content-Type": f"multipart/form-data; boundary={batas}"})
+        try:
+            with urllib.request.urlopen(req, timeout=180) as r:
+                r.read()
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(f"Telegram menolak video ({e.code})") from None
+        except Exception as e:
+            raise Ragu(f"tidak ada kepastian dari Telegram ({type(e).__name__})") from None
+
+    def kirim_klip(self, d):
+        with inti.buka() as db:
+            v = dict(inti.ambil(db, "klip", d["klip"]))
+        self.kirim_video("sosmed", video.berkas(v["id"]), video.keterangan(v))
+
+    def paket(self, d):
+        """Bahan siap posting setelah konten disetujui. Manusia yang merekam dan menekan Posting."""
+        with inti.buka() as db:
+            k = inti.ambil(db, "konten", d["konten"])
+            p = inti.ambil(db, "produk", k["produk_id"])
+        if k["status"] != "disetujui":
+            return
+        self.kirim("sosmed", "\n".join([f"📱 SIAP DIPOSTING K{k['id']}", f"P{p['id']} {p['nama']} · {inti.NAMA_PASAR[p['marketplace']]}", "", f"CAPTION\n{k['caption']}", "", f"NASKAH\n{k['naskah']}", "",
+                                       "REKAM\n" + "\n".join(f"- {g}" for g in json.loads(k["gambar"])), "", f"Klip suasana AI: /video K{k['id']}", f"Setelah posting: /tayang K{k['id']} link"]))
 
     def kartu_produk(self, d):
         with inti.buka() as db:
@@ -263,7 +311,7 @@ class Kantor:
         if j is None:
             return False
         kerja = {"konten": self.buat_konten, "kartu_produk": self.kartu_produk, "kartu_konten": self.kartu_konten,
-                 "usul": self.usul, "mingguan": self.mingguan, "jadwal": self.jadwal, "lapor": lambda d: self.kirim(d.get("topik", "laporan"), d["teks"])}[j["jenis"]]
+                 "usul": self.usul, "klip": lambda d: video.tulis(d["klip"], self._tanya), "cek_klip": lambda d: video.periksa(d["klip"], self._lihat), "kirim_klip": self.kirim_klip, "paket": self.paket, "mingguan": self.mingguan, "jadwal": self.jadwal, "lapor": lambda d: self.kirim(d.get("topik", "laporan"), d["teks"])}[j["jenis"]]
         try:
             kerja(json.loads(j["data"]))
         except Ragu as e:
@@ -274,7 +322,11 @@ class Kantor:
                 inti.tutup_pekerjaan(j["id"], "antri", f"{type(e).__name__}: {e}", tunda=60 * (j["coba"] + 1))
             else:
                 inti.tutup_pekerjaan(j["id"], "perlu_dicek", f"{type(e).__name__}: {e}")
-                if j["jenis"] != "lapor":
+                if j["jenis"] == "klip":
+                    video.setel(json.loads(j["data"])["klip"], ("menulis",), status="gagal", galat="Adegan gagal ditulis. Kirim /ulang untuk mencoba lagi.")
+                if j["jenis"] == "cek_klip":  # video tetap dikirim, dengan catatan jujur bahwa belum diperiksa
+                    video.tuntas(json.loads(j["data"])["klip"], video.BELUM)
+                if j["jenis"] not in ("lapor", "cek_klip"):
                     with inti.ubah() as db:
                         inti.antre(db, f"gagal:{j['id']}", "lapor", {"teks": f"⚠️ Pekerjaan {j['kunci']} berhenti setelah 3 kali gagal. "
                                    "Kemungkinan kuota atau kunci model bermasalah. Jalankan /ulang untuk mencoba lagi."})

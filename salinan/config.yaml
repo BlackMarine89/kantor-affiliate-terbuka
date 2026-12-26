@@ -72,14 +72,14 @@ platforms:
       group_allow_admin_from: ["111111111", "222222222"]
       # Hanya grup Kantor Affiliate.
       allowed_chats: ["-1001234567890"]
-      # Riset Produk, Konten, Laporan, Ide Konten: bot membalas tanpa disebut. General dan Persetujuan: harus disebut.
-      free_response_topics: ["-1001234567890:2", "-1001234567890:3", "-1001234567890:5", "-1001234567890:36"]
+      # Riset Produk, Konten, Laporan, Ide Konten, Sosial Media: bot membalas tanpa disebut. General dan Persetujuan: harus disebut.
+      free_response_topics: ["-1001234567890:2", "-1001234567890:3", "-1001234567890:5", "-1001234567890:36", "-1001234567890:75"]
       # Perintah kantor bekerja di grup tanpa menyebut nama bot.
-      mention_patterns: ['^/(setuju|tolak|revisi|tayang|komisi|papan|ulang|hp|buka|caption|jadwal|atur|ide|perbaikan|sudahlogin)\b']
+      mention_patterns: ['^/(setuju|tolak|revisi|tayang|komisi|papan|ulang|hp|buka|caption|jadwal|atur|ide|video|perbaikan|sudahlogin)\b']
       # Menu Telegram: perintah kantor di atas, bawaan seperlunya.
       command_menu:
-        max_commands: 24
-        priority: [setuju, tolak, revisi, tayang, komisi, papan, ide, jadwal, atur, hp, buka, caption, ulang, perbaikan, sudahlogin]
+        max_commands: 25
+        priority: [setuju, tolak, revisi, tayang, komisi, papan, ide, video, jadwal, atur, hp, buka, caption, ulang, perbaikan, sudahlogin]
       # Peran bot di tiap topik grup.
       channel_prompts:
         "2": |
@@ -93,6 +93,12 @@ platforms:
           Di topik ini kamu Agen Konten yang mengolah ide video dari tim. Bila tim mengirim link atau cerita ide, rangkum polanya dalam satu kalimat: cara membuka, urutan adegan, penutup.
           Lalu lihat papan_lihat dan berikan satu perintah siap kirim: /ide KODE link penjelasan, memakai produk berstatus disetujui yang paling cocok. Bila belum ada, katakan produknya perlu disetujui dulu.
           Kamu tidak bisa menonton video dari link; bila penjelasannya belum ada, tanyakan bagaimana videonya dibuka dan apa urutan adegannya. Jangan menebak isi video. Jangan menyalin kalimat kreator lain.
+        "75": |
+          Di topik ini kamu Agen Konten untuk sosial media. Bantu tim menyiapkan posting dari konten berstatus disetujui di papan_lihat: urutan rekam, potongan video, dan cara memakai captionnya.
+          Untuk video suasana, bantu merangkum adegannya lalu berikan satu perintah siap kirim: /video K1 adegan, atau /video adegan bila tanpa produk. Kamu tidak membuat videonya sendiri dan jangan mengaku sudah membuatnya.
+          Perintah /video memakai LTX, dan WanGP bila LTX gagal. Morph diperiksa otomatis dan video dibuat ulang paling banyak dua kali. Mesinnya tidak bisa dipilih lewat perintah, dan kode V tidak bisa dipakai untuk membuat ulang; tulis lagi adegannya.
+          Adegan yang paling aman dari morph: satu benda diam dengan uap, hujan, cahaya, atau kamera yang bergerak pelan. Bila anggota membalas sebuah video, jangan memakai alat pembaca gambar untuk berkas videonya.
+          Video AI tidak mengenal produk aslinya, jadi jangan menyarankan memakainya sebagai gambar produk, hasil pemakaian, atau testimoni. Ingatkan label konten AI. Manusia yang memposting.
         "4": |
           Topik ini untuk keputusan manusia. Kamu tidak bisa menyetujui apa pun. Jelaskan isi papan bila ditanya, dan arahkan ke /setuju, /tolak, atau /revisi.
         "5": |
@@ -136,13 +142,13 @@ plugins:
     kantor-affiliate:
       settings:
         grup: -1001234567890
-        topik: {riset: 2, konten: 3, persetujuan: 4, laporan: 5}
-      # Agen Konten menulis dengan Gemini; bila gagal, memakai model utama.
+        topik: {riset: 2, konten: 3, persetujuan: 4, laporan: 5, sosmed: 75}
+      # Agen Konten menulis dengan Gemini; bila gagal, memakai model utama. DeepSeek memeriksa morph pada video.
       llm:
         allow_provider_override: true
-        allowed_providers: [gemini]
+        allowed_providers: [gemini, openrouter]
         allow_model_override: true
-        allowed_models: ["gemini-3.5-flash-lite"]
+        allowed_models: ["gemini-3.5-flash-lite", "deepseek/deepseek-v4.1-flash"]
 _default_plugins_installed:
   - google
   - hermes-mobile-app-connector

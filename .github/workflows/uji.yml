@@ -22,10 +22,11 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Periksa kunci dan data pribadi
         run: python samarkan.py cek
-      - name: Siapkan ffmpeg di lokasi Mac
+      - name: Siapkan ffmpeg dan caffeinate di lokasi Mac
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           sudo mkdir -p /opt/homebrew/bin && sudo ln -s "$(command -v ffmpeg)" /opt/homebrew/bin/ffmpeg
+          printf '#!/bin/sh\nshift\nexec "$@"\n' | sudo tee /usr/bin/caffeinate >/dev/null && sudo chmod 755 /usr/bin/caffeinate
       - name: Jalankan uji
         run: |
           gagal=0

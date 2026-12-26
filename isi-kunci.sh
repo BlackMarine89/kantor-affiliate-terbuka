@@ -1,6 +1,6 @@
 #!/bin/bash
 # Mengisi kunci Hermes affiliate. Ketikan kunci tidak ditampilkan.
-# Satu kunci : ./isi-kunci.sh gemini2   (nvidia1 nvidia2 gemini1 gemini2 openrouter telegram id shopee)
+# Satu kunci : ./isi-kunci.sh gemini2   (nvidia1 nvidia2 gemini1 gemini2 openrouter telegram id shopee claude)
 # Semua yang masih kosong: ./isi-kunci.sh
 set -euo pipefail
 umask 077
@@ -43,7 +43,7 @@ cek() { # nama nilai
     GEMINI_*) obrolan https://generativelanguage.googleapis.com/v1beta/openai "$2" gemini-3.5-flash-lite ;;
     OPENROUTER_*) kode "url = \"https://openrouter.ai/api/v1/key\"
 header = \"Authorization: Bearer $2\"" ;;
-    TELEGRAM_BOT_TOKEN) kode "url = \"https://api.telegram.org/bot$2/getMe\"" ;;
+    TELEGRAM_BOT_TOKEN|CLAUDE_BOT_TOKEN) kode "url = \"https://api.telegram.org/bot$2/getMe\"" ;;
     SHOPEE_APP_SECRET) kode_shopee "$2" ;;
     SHOPEE_APP_ID) echo nanti ;;
     *) echo 200 ;;
@@ -89,12 +89,13 @@ pilih() {
     gemini2) isi GEMINI_API_KEY_2 "Kunci Gemini kedua (cadangan)" '^[A-Za-z0-9._-]{20,}$' "bentuknya tidak seperti kunci Gemini" ;;
     openrouter) isi OPENROUTER_API_KEY "Kunci OpenRouter" '^sk-or-[A-Za-z0-9_-]+$' "kunci OpenRouter diawali sk-or-" ;;
     telegram) isi TELEGRAM_BOT_TOKEN "Token bot Telegram dari BotFather" '^[0-9]+:[A-Za-z0-9_-]+$' "bentuk token tidak sesuai" ;;
+    claude) isi CLAUDE_BOT_TOKEN "Token bot Claude dari BotFather (bot yang BARU, bukan bot kantor)" '^[0-9]+:[A-Za-z0-9_-]+$' "bentuk token tidak sesuai" ;;
     id) isi TELEGRAM_ALLOWED_USERS "ID angka Telegram Anda (lihat di @userinfobot)" '^[0-9]+$' "ID hanya berisi angka, bukan @nama" ;;
     shopee)
       isi SHOPEE_APP_ID "App ID Shopee Open API" '^[0-9]{5,20}$' "App ID hanya berisi angka"
       if terisi SHOPEE_APP_ID; then isi SHOPEE_APP_SECRET "Secret Shopee Open API" '^[A-Za-z0-9]{16,}$' "bentuknya tidak seperti Secret Shopee"
       else echo "   Isi App ID dulu, baru Secret."; fi ;;
-    *) echo "Pilihan: nvidia1 nvidia2 gemini1 gemini2 openrouter telegram id shopee" >&2; exit 2 ;;
+    *) echo "Pilihan: nvidia1 nvidia2 gemini1 gemini2 openrouter telegram id shopee claude" >&2; exit 2 ;;
   esac
 }
 
@@ -103,6 +104,6 @@ if [ $# -gt 0 ]; then for p in "$@"; do pilih "$p"; done
 else for p in nvidia1 nvidia2 gemini1 gemini2 openrouter telegram id; do pilih "$p"; done; fi
 
 echo; echo "Status:"
-for nama in NVIDIA_API_KEY NVIDIA_API_KEY_2 GEMINI_API_KEY GEMINI_API_KEY_2 OPENROUTER_API_KEY TELEGRAM_BOT_TOKEN TELEGRAM_ALLOWED_USERS SHOPEE_APP_ID SHOPEE_APP_SECRET; do
+for nama in NVIDIA_API_KEY NVIDIA_API_KEY_2 GEMINI_API_KEY GEMINI_API_KEY_2 OPENROUTER_API_KEY TELEGRAM_BOT_TOKEN TELEGRAM_ALLOWED_USERS SHOPEE_APP_ID SHOPEE_APP_SECRET CLAUDE_BOT_TOKEN; do
   if terisi "$nama"; then echo "   $nama: terisi"; else echo "   $nama: KOSONG"; fi
 done

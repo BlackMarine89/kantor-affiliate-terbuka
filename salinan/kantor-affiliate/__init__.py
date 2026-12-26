@@ -6,7 +6,7 @@ import threading
 import time
 from datetime import datetime
 
-from . import atur, hp, inti, masuk, perbaikan, riset
+from . import atur, hp, inti, masuk, perbaikan, riset, video
 from .agen import Kantor
 
 ANGKA = {"type": ["number", "null"]}
@@ -103,7 +103,7 @@ def _di_hp(huruf, f, contoh):
 
 def _ulang(*_):
     with inti.ubah() as db:
-        n = db.execute("UPDATE pekerjaan SET status='antri',coba=0,mulai_setelah=0 WHERE status='perlu_dicek' AND jenis IN('konten','usul','mingguan')").rowcount
+        n = db.execute("UPDATE pekerjaan SET status='antri',coba=0,mulai_setelah=0 WHERE status='perlu_dicek' AND jenis IN('konten','usul','mingguan','klip')").rowcount
         lain = db.execute("SELECT COUNT(*) FROM pekerjaan WHERE status='perlu_dicek'").fetchone()[0]
     return f"{n} penulisan dicoba lagi." + (f" {lain} pengiriman pesan perlu dicek sendiri supaya tidak terkirim dua kali." if lain else "")
 
@@ -161,6 +161,7 @@ def register(ctx):
         ("komisi", _perintah(_komisi), "Catat komisi", "K1 nilai pesanan"), ("papan", _perintah(lambda *_: inti.ringkasan()), "Ringkasan papan kerja", ""),
         ("jadwal", _perintah(_jadwal), "Jadwal kerja harian kantor", "riset / konten / mingguan / mati / nyala"),
         ("ide", _perintah(inti.catat_ide), "Buat konten dari ide video", "P1 link penjelasan"),
+        ("video", _perintah(video.minta), "Buat video suasana untuk sosial media", "K1 arahan / deskripsi / batal V1"),
         ("atur", _perintah(atur.perintah), "Ubah setelan kantor", "jam / nyala / mati / hari / jumlah / gaya / topik / riwayat / kembali"),
         ("hp", _perintah(_hp), "Status HP Samsung", "layar mati / layar nyala"), ("buka", _di_hp("P", hp.buka_produk, "/buka P1"), "Buka produk di HP", "P1"),
         ("caption", _di_hp("K", hp.tampilkan_caption, "/caption K1"), "Tampilkan caption yang disetujui di HP", "K1"),

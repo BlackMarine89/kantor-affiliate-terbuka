@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>id.kantoraffiliate.claude</string>
+<key>ProgramArguments</key><array><string>/usr/bin/python3</string><string>-B</string><string>/Users/NAMA/.hermes-affiliate/plugins/kantor-affiliate/claude_grup.py</string></array>
+<key>EnvironmentVariables</key><dict><key>HERMES_HOME</key><string>/Users/NAMA/.hermes-affiliate</string></dict>
+<key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>ThrottleInterval</key><integer>30</integer>
+<key>StandardErrorPath</key><string>/Users/NAMA/.hermes-affiliate/logs/claude.error.log</string>
+</dict></plist>

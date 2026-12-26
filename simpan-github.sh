@@ -32,7 +32,7 @@ fi
 mkdir -p salinan/layanan
 rsync -a --delete --exclude __pycache__ --exclude '.*' --exclude '*.db' --exclude '*.log' "$rumah/plugins/kantor-affiliate/" salinan/kantor-affiliate/
 cp "$rumah/config.yaml" "$rumah/SOUL.md" salinan/
-cp "$HOME"/Library/LaunchAgents/id.kantoraffiliate.{akun,dasbor,hp,perbaikan}.plist salinan/layanan/
+cp "$HOME"/Library/LaunchAgents/id.kantoraffiliate.{akun,claude,dasbor,hp,perbaikan,video}.plist salinan/layanan/
 /usr/bin/python3 samarkan.py ganti salinan --samaran "$samaran"
 git add -A
 /usr/bin/python3 samarkan.py cek --samaran "$samaran" --env "$rumah/.env"

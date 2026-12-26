@@ -26,11 +26,12 @@ import obrolan  # noqa: E402
 import perbaikan  # noqa: E402
 import riset  # noqa: E402
 import shopee  # noqa: E402
+import video  # noqa: E402
 
 PORT = int(os.environ.get("KANTOR_PORT") or 8866)
 MAKS = 5_000_000
 SARAN = ["Produk rumah tangga yang ramai di Shopee", "Kategori terlaris TikTok Shop Indonesia", "Produk yang dicari menjelang Ramadan", "Gaya video affiliate yang ramai di TikTok"]
-TAB = [("ringkas", "Ringkasan"), ("tim", "Tim agen"), ("chat", "Chat Hermes"), ("hp", "HP Samsung"), ("riset", "Riset & marketing"), ("produk", "Produk"), ("konten", "Konten"), ("komisi", "Komisi"), ("sistem", "Sistem")]
+TAB = [("ringkas", "Ringkasan"), ("tim", "Tim agen"), ("chat", "Chat Hermes"), ("hp", "HP Samsung"), ("riset", "Riset & marketing"), ("produk", "Produk"), ("konten", "Konten"), ("sosmed", "Sosial media"), ("komisi", "Komisi"), ("sistem", "Sistem")]
 # Logo milik TikTok dan Shopee, dipakai hanya sebagai penanda marketplace.
 LOGO = {"tiktok": "M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z",
         "shopee": "M15.9414 17.9633c.229-1.879-.981-3.077-4.1758-4.0969-1.548-.528-2.277-1.22-2.26-2.1719.065-1.056 1.048-1.825 2.352-1.85a5.2898 5.2898 0 0 1 2.8838.89c.116.072.197.06.263-.039.09-.145.315-.494.39-.62.051-.081.061-.187-.068-.281-.185-.1369-.704-.4149-.983-.5319a6.4697 6.4697 0 0 0-2.5118-.514c-1.909.008-3.4129 1.215-3.5389 2.826-.081 1.1629.494 2.1078 1.73 2.8278.262.152 1.6799.716 2.2438.892 1.774.552 2.695 1.5419 2.478 2.6969-.197 1.047-1.299 1.7239-2.818 1.7439-1.2039-.046-2.2878-.537-3.1278-1.19l-.141-.11c-.104-.08-.218-.075-.287.03-.05.077-.376.547-.458.67-.077.108-.035.168.045.234.35.293.817.613 1.134.775a6.7097 6.7097 0 0 0 2.8289.727 4.9048 4.9048 0 0 0 2.0759-.354c1.095-.465 1.8029-1.394 1.9449-2.554zM11.9986 1.4009c-2.068 0-3.7539 1.95-3.8329 4.3899h7.6657c-.08-2.44-1.765-4.3899-3.8328-4.3899zm7.8516 22.5981-.08.001-15.7843-.002c-1.074-.04-1.863-.91-1.971-1.991l-.01-.195L1.298 6.2858a.459.459 0 0 1 .45-.494h4.9748C6.8448 2.568 9.1607 0 11.9996 0c2.8388 0 5.1537 2.5689 5.2757 5.7898h4.9678a.459.459 0 0 1 .458.483l-.773 15.5883-.007.131c-.094 1.094-.979 1.9769-2.0709 2.0059z"}
@@ -54,6 +55,7 @@ details{border-top:1px solid var(--g);padding:10px 0}details:first-of-type{borde
 .baris{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:8px}.baris input{flex:1;min-width:min(100%,260px);min-height:44px}.baris button{min-height:44px}.saran{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 14px}form .saran button{background:var(--n);color:var(--t);font-weight:400;font-size:13px;border:1px solid var(--g);border-radius:99px;padding:5px 12px;margin:0}.kedua{font:inherit;font-weight:600;color:inherit;background:var(--k);border:1px solid var(--r);border-radius:10px;padding:0 14px;cursor:pointer}.lap{max-width:75ch;margin-top:8px}
 #obrolan{display:flex;flex-direction:column;gap:10px;height:min(56vh,560px);overflow-y:auto;padding:4px 2px 14px}.g{max-width:min(80%,720px);padding:10px 14px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--n);align-self:flex-start}.g.orang{align-self:flex-end;background:var(--h);color:#f6f0e2}.g.gagal{color:var(--m)}.g time{display:block;font-size:12px;opacity:.75;margin-top:4px}
 #tulis{display:flex;gap:10px;align-items:flex-end;border-top:1px solid var(--g);padding-top:14px}#tulis textarea{flex:1;font:inherit;color:inherit;background:var(--b);border:1px solid var(--g);border-radius:12px;padding:10px 12px;resize:vertical;min-height:48px;max-height:200px}#tulis button{min-height:48px;padding:0 20px}button:disabled{opacity:.55;cursor:default}.tb{background:none;border:0;color:var(--o);font:inherit;font-weight:600;font-size:13px;cursor:pointer;padding:6px 0}
+.galeri{display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr))}.galeri video{display:block;width:100%;aspect-ratio:9/16;border-radius:14px;background:#1f2b26}.galeri p{margin-top:6px}
 @media(max-width:640px){.hpk{grid-template-columns:1fr;gap:16px}.hpk svg{width:96px}.g{max-width:92%}.hero{padding:20px}.merek{flex-wrap:wrap;gap:14px}.merek h1{font-size:30px}.logo{border:0;padding:0}.k{padding:16px}nav{flex-wrap:nowrap;overflow-x:auto;margin:16px -16px;padding:2px 16px}nav a{white-space:nowrap}}
 """ + "".join(f'body[data-t={x}] [data-p]:not([data-p={x}]){{display:none}}' for x, _ in TAB)
 SKRIP = """const h=document.getElementById('hidup'),c=document.getElementById('segar'),R=document.documentElement;
@@ -80,6 +82,12 @@ const N=document.getElementById('riset'),J=document.getElementById('pesanriset')
 async function suruh(u,b,k){k.disabled=true;J.textContent='Mengirim...';try{const r=await fetch(u,{method:'POST',headers:{'X-Kantor':'1'},body:b});J.textContent=await r.text();await segar()}catch{J.textContent='Belum terkirim. Coba lagi.'}k.disabled=false}
 N.addEventListener('submit',e=>{e.preventDefault();suruh('/riset',N.t.value,N.k)});N.querySelectorAll('.tag').forEach(b=>b.onclick=()=>{N.t.value=b.textContent;N.t.focus()});
 document.getElementById('rencana').onclick=e=>suruh('/rencana','-',e.currentTarget);
+const Y=document.getElementById('klip'),X=document.getElementById('buatvideo'),Z=document.getElementById('pesanvideo');let klipkini=Y.innerHTML;
+async function klip(){if(document.hidden||document.body.dataset.t!=='sosmed')return;try{const r=await fetch('/klip');if(!r.ok)return;const t=await r.text();if(t!==klipkini&&![...Y.querySelectorAll('video')].some(v=>!v.paused)){Y.innerHTML=t;klipkini=t}}catch{}}
+async function pinta(b,k){k.disabled=true;Z.textContent='Mengirim...';try{const r=await fetch('/video',{method:'POST',headers:{'X-Kantor':'1'},body:b});Z.textContent=await r.text();await segar()}catch{Z.textContent='Belum terkirim. Coba lagi.'}k.disabled=false;Z.scrollIntoView({block:'nearest'})}
+X.addEventListener('submit',e=>{e.preventDefault();pinta(X.v.value,X.k)});
+h.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.video)pinta(b.dataset.video,b);if(b.dataset.salin){const s=getSelection(),r=document.createRange();r.selectNodeContents(document.getElementById(b.dataset.salin));s.removeAllRanges();s.addRange(r);b.textContent=document.execCommand('copy')?'Tersalin':'Tekan Cmd+C'}});
+klip();setInterval(klip,5000);addEventListener('hashchange',klip);
 chat();setInterval(chat,2000);addEventListener('hashchange',chat);document.addEventListener('visibilitychange',chat);
 document.getElementById('unggah').addEventListener('submit',async e=>{e.preventDefault();const f=e.target,p=document.getElementById('pesan');p.textContent='Mengunggah...';try{const r=await fetch('/impor?pasar='+f.p.value,{method:'POST',headers:{'X-Kantor':'1'},body:await f.b.files[0].text()});p.textContent=await r.text();segar()}catch{p.textContent='Gagal mengunggah. Coba lagi.'}});"""
 e = lambda x: escape(str(x))  # noqa: E731
@@ -123,6 +131,7 @@ def kesehatan() -> list[tuple[str, str, str]]:
            ("Pekerja kantor", "ok" if bot and (segar or sibuk) else "gagal", "sedang mengerjakan tugas" if sibuk else "siap" if segar else "tidak berdenyut"),
            ("HP Samsung", "ok" if h["tersambung"] else "gagal", f"{h.get('model')}, baterai {h.get('baterai')}%" if h["tersambung"] else h["keterangan"]),
            ("NVIDIA (utama, pemeriksa)", "ok" if n else "gagal", f"{n} kunci terisi"), ("Gemini (penulis)", "ok" if g else "awas", f"{g} kunci terisi"),
+           ("Pembuat video", *video.keadaan()),
            ("Mac tidak tidur", "ok" if tidur and tidur[1] == "0" else "awas", "selalu hidup" if tidur and tidur[1] == "0" else "Mac masih bisa tidur"),
            ("Antrean", "gagal" if macet else "ok", f"{macet} pekerjaan perlu dicek" if macet else "tidak ada masalah")]
     try:
@@ -219,6 +228,14 @@ def isi_chat() -> str:
         for p in obrolan.daftar()) or '<p class="r">Tanyakan apa saja tentang kantor, misalnya: "Apa yang perlu saya kerjakan hari ini?" atau kirim link produk untuk dicatat.</p>'
 
 
+def isi_klip() -> str:
+    """Terpisah dari bagian yang diperbarui tiap 10 detik, supaya video yang diputar tidak terhenti."""
+    return '<div class="galeri">' + "".join(
+        f'<div><video controls preload="metadata" playsinline aria-label="{e(v["judul"])}" src="/klip/V{v["id"]}.mp4"></video><p><b>V{v["id"]}</b> {e(v["judul"])}</p>'
+        f'<p class="r s">{"Untuk K" + str(v["konten_id"]) + " · " if v["konten_id"] else ""}{e(v["adegan"])}</p><p class="s"><a href="/klip/V{v["id"]}.mp4" download="V{v["id"]}.mp4">Unduh video</a></p></div>'
+        for v in video.daftar() if v["status"] == "selesai" and video.berkas(v["id"]).is_file()) + "</div>" if any(v["status"] == "selesai" for v in video.daftar()) else '<p class="r">Belum ada video. Video yang selesai dibuat tampil di sini dan di topik Sosial Media.</p>'
+
+
 def hidup() -> str:
     b, k, sehat = inti.papan(), inti.kinerja(), kesehatan()
     st = {n: s for n, s, _ in sehat}
@@ -288,6 +305,15 @@ def hidup() -> str:
     for x, n in inti.NAMA_PASAR.items():
         j, u = sum(t["pesanan"] for t in k["total"] if t["marketplace"] == x), sum(t["komisi"] for t in k["total"] if t["marketplace"] == x)
         pasar.append([logo(x) + n, sum(p["marketplace"] == x for p in b["produk"]), sum(c["marketplace"] == x for c in K["tayang"]), j, inti.rp(u), inti.rp(u // j) if j else "belum ada data"])
+    siap = "".join(
+        f'<details id="s{c["id"]}"><summary><b>K{c["id"]}</b> {e(c["hook"])} <span class="r s">{logo(c["marketplace"])}{e(c["nama"])}</span></summary>'
+        f'<h3>Caption</h3><pre id="cp{c["id"]}">{e(c["caption"])}</pre><h3>Naskah</h3><pre>{e(c["naskah"])}</pre>'
+        f'<div class="baris"><button class="kedua" data-salin="cp{c["id"]}">Salin caption</button><button class="kedua" data-video="K{c["id"]}">Buat klip suasana</button></div>'
+        f'<p class="r s">Setelah posting, kirim /tayang K{c["id"]} link di Telegram.</p></details>' for c in K["disetujui"]) or '<p class="r">Belum ada. Konten yang disetujui di Telegram muncul di sini, lengkap dengan caption dan naskahnya.</p>'
+    kv = {"selesai": "ok", "gagal": "gagal", "jalan": "awas", "menulis": "awas", "antri": "awas"}
+    proses = tabel(["Kode", "Video", "Status"], [[f"V{v['id']}", e(v["judul"] or v["arahan"] or f"untuk K{v['konten_id']}") + f'<p class="r s">diminta {e(v["oleh_nama"])}</p>' + (f'<p class="r s">{e(v["galat"])}</p>' if v["galat"] else ""),
+                    f'<span class="st {kv.get(v["status"], "r")}">{e(video.NAMA[v["status"]])}</span>' + (f'<p class="r s">{e(v["maju"])}</p>' if v["maju"] and v["status"] in ("antri", "jalan") else f'<p class="r s">{v["lama"] / 60:.0f} menit</p>' if v["lama"] else "")] for v in video.daftar(8)], "Belum ada permintaan video.")
+    mv = video.keadaan()
     return (f'<div data-tunggu="{len(tunggu)}">'
             + kartu("ringkas", "Sedang bekerja di kantor", f'<div class="dua"><div><h3>Aktif saat ini</h3>{"".join(sibuk) or "<p class=r>Tidak ada yang sedang dikerjakan.</p>"}</div><div><h3>Aktivitas terbaru</h3>{kegiatan}</div></div>',
                     "Kantor bekerja" if jalan else "Kantor siap" if bot and kerja else "Kantor berhenti")
@@ -306,6 +332,8 @@ def hidup() -> str:
             + kartu("riset", "Ide produk dari Agen Riset", ide, "Ide untuk dicari, bukan data penjualan")
             + kartu("produk", "Produk", produk, f"{len(b['produk'])} produk") + kartu("produk", "Keputusan terakhir", riwayat)
             + kartu("konten", "Isi konten", isi_konten, "Klik judul untuk membaca naskah dan caption")
+            + kartu("sosmed", "Siap diposting", siap, "Anda yang merekam dan memposting")
+            + kartu("sosmed", "Proses video", f'<p class="st {mv[0]}">{e(mv[1])}</p>' + proses, "Satu video dikerjakan setiap kali")
             + kartu("sistem", "Setelan kantor", tabel(["Setelan", "Isi"], [["Konten baru per hari", e(f"maksimal {st.get('jumlah', inti.PER_HARI)}")], ["Gaya konten", e(st.get("gaya", "bawaan"))], ["Topik riset mingguan", e(st.get("topik", "bawaan"))]], ""), "Ubah di Telegram dengan /atur")
             + kartu("sistem", "Perubahan setelan", tabel(["Perubahan", "Oleh", "Waktu"], [[e(x["isi"]), e(x["oleh"]), e(x["waktu"][:16].replace("T", " "))] for x in atur.riwayat()], "Belum ada perubahan."))
             + kartu("komisi", "Shopee Open API", f'<p class="st {sp[0]}">{e(sp[1])}</p>', "Hanya membaca, tiap 6 jam")
@@ -324,7 +352,10 @@ def halaman() -> str:
 <section class="k" data-p="riset"><div class="kh"><h2>Riset pasar dan marketing</h2></div><form id="riset"><label for="topik" class="r">Topik riset</label><div class="baris"><input id="topik" name="t" maxlength="200" placeholder="Misalnya: alat dapur murah yang ramai di TikTok Shop" required><button name="k">Riset sekarang</button></div>
 <p class="saran">{"".join(f'<button type="button" class="tag">{x}</button>' for x in SARAN)}</p></form><div class="baris"><button id="rencana" class="kedua">Buat rencana 7 hari</button><span class="r s">Memakai produk, konten, ide, dan riset terbaru kantor.</span></div><p id="pesanriset" role="status"></p></section>
 <section class="k" data-p="hp"><div class="kh"><h2>Layar HP</h2><button class="tb" id="lihat" aria-pressed="false">Tampilkan layar</button></div><p id="ketlayar" class="r" role="status">Layar diambil hanya selama ditampilkan. Hanya bisa dilihat, tidak bisa disentuh.</p><img id="gambarlayar" alt="Layar HP Samsung saat ini" hidden></section>
+<section class="k" data-p="sosmed"><div class="kh"><h2>Buat video suasana</h2><span class="r s">Dibuat di Mac ini dengan LTX, cadangan WanGP. Morph diperiksa otomatis</span></div><form id="buatvideo"><label for="adegan" class="r">Adegan yang diinginkan</label><div class="baris"><input id="adegan" name="v" minlength="10" maxlength="400" placeholder="Misalnya: hujan sore di teras rumah, kopi mengepul di meja" required><button name="k">Buat video</button></div></form>
+<p class="r s">Klip sekitar 5 detik tanpa suara, untuk pembuka atau sisipan. AI tidak mengenal produk aslinya, jadi produk tetap perlu direkam sendiri. Nyalakan label konten AI saat memposting.</p><p id="pesanvideo" role="status"></p></section>
 <div id="hidup">{hidup()}</div>
+<section class="k" data-p="sosmed"><div class="kh"><h2>Hasil video</h2></div><div id="klip">{isi_klip()}</div></section>
 <section class="k" data-p="chat"><div class="kh"><h2>Chat Hermes</h2><button class="tb" id="baru">Mulai percakapan baru</button></div><div id="obrolan" tabindex="0" role="log" aria-label="Percakapan dengan Hermes"></div>
 <form id="tulis"><textarea name="p" rows="1" maxlength="{obrolan.MAKS_PESAN}" aria-label="Pesan untuk Hermes" placeholder="Tulis pesan untuk Hermes"></textarea><button name="k">Kirim</button></form><p id="pesanchat" class="awas s" role="status"></p><p class="r s">Percakapan ini terlihat oleh semua yang membuka dashboard. Menyetujui tetap lewat Telegram.</p></section>
 <form class="k" id="unggah" data-p="komisi"><div class="kh"><h2>Unggah laporan komisi</h2></div><p class="r">File CSV dengan kolom nomor pesanan dan komisi. Isi kolom Sub ID dengan kode konten, misalnya K5, supaya komisi terhubung ke kontennya.</p>
@@ -367,14 +398,47 @@ class Layanan(BaseHTTPRequestHandler):
                 return self.balas(200, hp.layar(), "image/jpeg")
             except inti.Salah as x:
                 return self.balas(503, escape(str(x)))
-        isi = {"/": halaman, "/hidup": hidup, "/chat": isi_chat}.get(self.path)
+        if m := re.fullmatch(r"/klip/V(\d{1,9})\.mp4", self.path):
+            return self.kirim_klip(video.berkas(int(m[1])))
+        isi = {"/": halaman, "/hidup": hidup, "/chat": isi_chat, "/klip": isi_klip}.get(self.path)
         self.balas(200, isi()) if isi else self.balas(404, "Tidak ada")
+
+    def kirim_klip(self, f: Path):
+        """Safari hanya memutar video bila permintaan sebagian (Range) dilayani."""
+        try:
+            b = open(f, "rb")
+        except OSError:
+            return self.balas(404, "Tidak ada")
+        with b:
+            n = os.fstat(b.fileno()).st_size
+            m = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range") or "")
+            awal, akhir, sebagian = 0, n - 1, bool(m and (m[1] or m[2]))
+            if sebagian:
+                awal, akhir = (int(m[1]), min(int(m[2] or n - 1), n - 1)) if m[1] else (max(0, n - int(m[2])), n - 1)
+                if awal > akhir:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{n}")
+                    self.send_header("Content-Length", "0")
+                    return self.end_headers()
+            self.send_response(206 if sebagian else 200)
+            for h, v in {"Content-Type": "video/mp4", "Content-Length": akhir - awal + 1, "Accept-Ranges": "bytes", "Cache-Control": "private, max-age=86400",
+                         "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin", **({"Content-Range": f"bytes {awal}-{akhir}/{n}"} if sebagian else {})}.items():
+                self.send_header(h, str(v))
+            self.end_headers()
+            b.seek(awal)
+            sisa = akhir - awal + 1
+            try:
+                while sisa and (d := b.read(min(sisa, 1 << 18))):
+                    self.wfile.write(d)
+                    sisa -= len(d)
+            except (BrokenPipeError, ConnectionResetError):  # pemutar video biasa memutus di tengah
+                self.close_connection = True
 
     def do_POST(self):
         u = urlsplit(self.path)
         if not self.boleh():
             return
-        if self.headers.get("X-Kantor") != "1" or u.path not in ("/impor", "/chat", "/chat/baru", "/riset", "/rencana"):
+        if self.headers.get("X-Kantor") != "1" or u.path not in ("/impor", "/chat", "/chat/baru", "/riset", "/rencana", "/video"):
             self.close_connection = True
             return self.balas(403, "Ditolak")
         try:
@@ -384,6 +448,10 @@ class Layanan(BaseHTTPRequestHandler):
                 raise inti.Salah("File kosong atau lebih dari 5 MB.")
             if u.path != "/impor":
                 isi = self.rfile.read(min(n, 20_000)).decode("utf-8", "replace")
+                if u.path == "/video":
+                    if not isi.strip() or isi.lower().split()[0] == "batal":
+                        raise inti.Salah("Tulis adegannya. Membatalkan video lewat Telegram: /video batal V1")
+                    return self.balas(200, escape(video.minta(isi, "dashboard", "dashboard")))
                 if u.path in ("/riset", "/rencana"):
                     return self.balas(200, escape(riset.mulai("pasar", isi) if u.path == "/riset" else riset.mulai("marketing")))
                 obrolan.kirim(isi) if u.path == "/chat" else obrolan.bersihkan()
