@@ -1,0 +1,23 @@
+name: Laporkan masalah
+description: Ada yang tidak berjalan atau hasilnya keliru
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "**Issue ini bisa dibaca semua orang.** Hapus kunci API, token, kata sandi, ID Telegram, dan nomor pesanan sebelum mengirim."
+  - type: textarea
+    id: kejadian
+    attributes:
+      label: Apa yang terjadi?
+      description: Ceritakan juga apa yang seharusnya terjadi.
+    validations:
+      required: true
+  - type: textarea
+    id: langkah
+    attributes:
+      label: Langkah untuk mengulanginya
+  - type: textarea
+    id: rincian
+    attributes:
+      label: Pesan eror dan versi
+      description: Pesan eror, versi macOS, dan versi Python bila tahu.

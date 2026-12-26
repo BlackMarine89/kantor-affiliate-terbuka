@@ -1,0 +1,35 @@
+name: Uji
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  uji:
+    runs-on: ubuntu-24.04  # Python 3.9 tidak tersedia di Ubuntu yang lebih baru
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Periksa kunci dan data pribadi
+        run: python samarkan.py cek
+      - name: Siapkan ffmpeg di lokasi Mac
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          sudo mkdir -p /opt/homebrew/bin && sudo ln -s "$(command -v ffmpeg)" /opt/homebrew/bin/ffmpeg
+      - name: Jalankan uji
+        run: |
+          gagal=0
+          for f in salinan/kantor-affiliate/uji/uji_*.py uji/uji_*.py; do
+            echo "== $f"; python -B "$f" || gagal=1
+          done
+          exit $gagal

@@ -1,0 +1,15 @@
+# Jangan pernah diunggah: kunci, data kerja, login
+.env*
+*.db
+*.log
+*.pdf
+*.pem
+*.key
+samaran.txt
+akun.json
+masuk.json
+.DS_Store
+__pycache__/
+# Tautan ke folder kerja Hermes di Mac ini. Salinannya ada di folder salinan/
+/hermes
+/kantor

@@ -1,0 +1,8 @@
+name: kantor-affiliate
+version: "1.0.0"
+description: Kantor agen affiliate - papan produk, konten, persetujuan, dan komisi.
+provides_tools:
+  - produk_catat
+  - produk_ajukan
+  - papan_lihat
+  - kinerja_lihat

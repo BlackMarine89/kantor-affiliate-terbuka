@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict><key>Label</key><string>id.kantoraffiliate.akun</string><key>LimitLoadToSessionType</key><string>Aqua</string><key>ProcessType</key><string>Interactive</string>
+<key>ProgramArguments</key><array><string>/usr/bin/python3</string><string>-B</string><string>/Users/NAMA/.hermes-affiliate/plugins/kantor-affiliate/cek_akun.py</string></array>
+<key>EnvironmentVariables</key><dict><key>HERMES_HOME</key><string>/Users/NAMA/.hermes-affiliate</string></dict>
+<key>StandardErrorPath</key><string>/Users/NAMA/.hermes-affiliate/logs/akun.error.log</string></dict></plist>
