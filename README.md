@@ -49,3 +49,7 @@ Satu uji di `uji_hp.py` memerlukan ffmpeg di `/opt/homebrew/bin/ffmpeg`.
 Untuk menjalankan kantornya sendiri diperlukan macOS dan Hermes. Belum ada pemasang otomatis. ID Telegram, ID grup, dan `/Users/NAMA` di repo ini hanya contoh; ganti dengan milik Anda. Kunci API disimpan di `~/.hermes-affiliate/.env` dan tidak pernah masuk repo.
 
 Dashboard tidak memakai kata sandi. Jangan membukanya ke internet.
+
+## Lisensi
+
+[MIT](LICENSE). Bebas dipakai dan diubah, asalkan pemberitahuan hak ciptanya tetap disertakan.
