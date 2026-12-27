@@ -19,7 +19,7 @@ class Uji(unittest.TestCase):
         self.k = agen.Kantor(types.SimpleNamespace(llm=self.llm), {"GEMINI_API_KEY": "x"}.get, {}.get)
         self.k.kirim = lambda t, x: self.kirim.append((t, x)); self.k.kirim_video = lambda t, f, x: self.kirim.append((t + "+video", x))
         self.riset = mock.patch.object(R, "tanya", return_value=(json.dumps(FAKTA), BUKTI)).start()
-        self.buat = mock.patch.object(A, "buat", side_effect=lambda ad, kaki, f, kunci, foto=b"": (f.write_bytes(b"v"), 45.0)[1]).start(); self.addCleanup(mock.patch.stopall)
+        self.buat = mock.patch.object(A, "buat", side_effect=lambda ad, kaki, f, kunci, foto=(): (f.write_bytes(b"v"), 45.0)[1]).start(); self.addCleanup(mock.patch.stopall)
     def tearDown(self): self.t.cleanup()
     def orang(self, c, raw, uid="1"):
         f = {"harian": kantor._perintah(H.perintah), "tayang": kantor._perintah(kantor._tayang)}.get(c) or kantor._putus(c)
@@ -89,10 +89,10 @@ class Uji(unittest.TestCase):
         for r in ("resep", "cerita tentang naga", "ilmu " + "x" * 201): self.assertNotIn("mulai", self.orang("harian", r))
         self.assertIn("tidak dikenali", self.orang("harian", "ilmu", "")); self.assertIn("tidak ditemukan", self.orang("setuju", "C9")); self.orang("harian", "ilmu"); self.assertIn("sedang dibuat", self.orang("harian", "cara"))
     def test_foto_produk(self):
-        asal = [info(tata=t) for t in ("satu", "satu", "daftar", "dekat", "tutup")]; ad = H.pasang_foto(asal)
-        self.assertEqual([a["benda"] == ["foto_produk"] for a in ad], [False, True, False, True, True]); self.assertEqual([a["tata"] for a in ad], ["satu", "satu", "daftar", "satu", "tutup"])
-        self.assertNotIn("foto_produk", str(asal)); h = {"jenis": "produk", "produk_id": 7}; self.assertIn("bukan gambar produk asli", H.kaki(h)); self.assertEqual(H.foto(h), b"")
-        inti.foto_produk(7).write_bytes(b"j"); self.assertEqual(H.foto(h), b"j"); self.assertIn("Foto produk dari Shopee", H.kaki(h)); self.assertEqual(H.foto(h | {"jenis": "ilmu"}), b"")
+        asal = [info(tata=t, teks=["Satu", "Dua"]) for t in ("satu", "satu", "alur", "dekat", "tutup")]; ad = H.pasang_foto(asal)
+        self.assertEqual([a["benda"] for a in ad[1:]], [["foto_produk:0"], [], ["foto_produk:1"], ["foto_produk:2"]]); self.assertEqual(ad[0], asal[0]); self.assertEqual([a["tata"] for a in ad], ["satu", "satu", "daftar", "satu", "tutup"])
+        self.assertNotIn("foto_produk", str(asal)); h = {"jenis": "produk", "produk_id": 7}; self.assertIn("bukan gambar produk asli", H.kaki(h)); self.assertEqual(H.foto(h), [])
+        inti.foto_produk(7).write_bytes(b"j"); inti.foto_produk(7, 2).write_bytes(b"k"); self.assertEqual(H.foto(h), [b"j", b"k"]); self.assertIn("Foto produk dari Shopee", H.kaki(h)); self.assertEqual(H.foto(h | {"jenis": "ilmu"}), [])
     def test_rapikan(self):
         ad, m = H.rapikan({"adegan": [info(tata="banding", benda=["naga"]), info(tata="angka", teks=["banyak"]), info(tata="tutup")] + [info()] * 5}, "ilmu")
         self.assertEqual([a["tata"] for a in ad[:3]], ["satu"] * 3); self.assertEqual(ad[0]["benda"], ["tanya"]); self.assertEqual(m, [])
@@ -110,6 +110,26 @@ class Suara(unittest.TestCase):
             (Path(t) / "a.mp3").write_bytes(b"x")
             with self.assertRaises(RuntimeError): A.dengarkan(Path(t) / "a.wav", ["Air mendidih di panci"], ["k"])
             A.dengarkan(Path(t) / "a.wav", ["Air mendidih di panci"], ["k"])
+    def test_arahan_gaya_yang_ikut_dibaca_ditolak(self):
+        n = "Pernah merasa meja makan cepat penuh karena banyak piring lauk? Tutupnya transparan, jadi mudah dicek. " * 3
+        self.assertTrue(A.tambahan(n, "Read aloud in a warm tone in Indonesian. " + n)); self.assertFalse(A.tambahan(n, n.replace(", jadi", ". Jadi").replace("dicek", "di cek")))
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(A.subprocess, "run"), mock.patch.object(A, "_gemini", return_value={"text": "Read aloud in a warm tone. " + n}):
+            (Path(t) / "a.mp3").write_bytes(b"x")
+            with self.assertRaisesRegex(RuntimeError, "di luar naskah"): A.dengarkan(Path(t) / "a.wav", [n], ["k"])
+    def test_awal_suara_didengarkan_sendiri(self):
+        n = ["Pernah merasa meja makan cepat penuh karena banyak piring lauk?", "Tutupnya transparan."]
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(A.subprocess, "run"), mock.patch.object(A, "_gemini") as g:
+            (Path(t) / "awal.mp3").write_bytes(b"x")
+            for ucap, lolos in (("Pernah merasa meja makan cepat", True), ("Pernah merasa meja, makan", True), ("Read aloud in a warm, lively storyteller tone", False), ("Read aloud. Pernah merasa meja makan", False), ("", False)):
+                g.return_value = {"text": ucap}
+                if lolos: A.periksa_awal(Path(t) / "asli.wav", n, ["k"])
+                else:
+                    with self.assertRaisesRegex(RuntimeError, "awal suara"): A.periksa_awal(Path(t) / "asli.wav", n, ["k"])
+    def test_suara_hanya_menerima_naskah(self):
+        n = ["Pernah merasa meja penuh?", "Tutupnya transparan."]
+        with mock.patch.object(A, "_gemini", side_effect=RuntimeError("berhenti")) as g:
+            with self.assertRaises(RuntimeError): A.ucapkan(n, ["k"])
+        self.assertEqual(g.call_args[0][1]["contents"][0]["parts"], [{"text": "\n\n".join(n)}])
     def test_kunci_tidak_bocor(self):
         with mock.patch.object(A.urllib.request, "urlopen", side_effect=OSError("rahasia")), self.assertRaises(RuntimeError) as e: A._gemini("m", {}, ["rahasia"])
         self.assertNotIn("rahasia", str(e.exception))

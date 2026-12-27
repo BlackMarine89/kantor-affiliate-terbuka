@@ -52,7 +52,7 @@ def _gemini(model: str, isi: dict, kunci: list[str], batas: int = 150) -> dict:
 
 def ucapkan(narasi: list[str], kunci: list[str]) -> bytes:
     """-> berkas WAV mono 16 bit"""
-    teks = "Read aloud in a warm, lively storyteller tone, in Indonesian, with a clear pause between paragraphs:\n\n" + "\n\n".join(narasi)
+    teks = "\n\n".join(narasi)  # hanya naskah: arahan gaya apa pun di sini ikut dibacakan di awal video
     d = _gemini(SUARA, {"contents": [{"parts": [{"text": teks}]}], "generationConfig": {"responseModalities": ["AUDIO"],
                 "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": PENUTUR}}}}}, kunci)["inlineData"]
     b = base64.b64decode(d["data"])
@@ -70,14 +70,35 @@ def cocok(naskah: str, terdengar: str) -> float:
     return difflib.SequenceMatcher(None, kata(naskah), kata(terdengar), autojunk=False).ratio()
 
 
+def tambahan(naskah: str, terdengar: str) -> bool:
+    """Ada tiga kata atau lebih berturut-turut yang tidak ada di naskah, misalnya arahan gaya yang ikut dibacakan."""
+    a, b = (re.findall(r"\w+", t.lower()) for t in (naskah, terdengar))
+    return any((j2 - j1) - (i2 - i1) >= 3 for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes() if op in ("insert", "replace"))
+
+
+def periksa_awal(wav: Path, narasi: list[str], kunci: list[str]):
+    """Empat detik pertama didengarkan sendiri. Bila diberi suara utuh, pendengarnya bisa diam-diam melewatkan ucapan asing di awal."""
+    mp3 = wav.with_name("awal.mp3")
+    subprocess.run([video.ffmpeg(), "-v", "error", "-y", "-i", str(wav), "-t", "4", "-b:a", "64k", str(mp3)], check=True, timeout=60)
+    isi = {"contents": [{"parts": [{"inlineData": {"mimeType": "audio/mp3", "data": base64.b64encode(mp3.read_bytes()).decode()}},
+                                   {"text": "Write down every spoken word in this audio, in the language it is spoken. Some of it may be English. Do not skip or translate anything. Output only the words."}]}], "generationConfig": {"temperature": 0}}
+    kata = lambda t: re.findall(r"\w+", t.lower())
+    dengar, naskah = kata(_gemini(PENDENGAR, isi, kunci)["text"]), kata(" ".join(narasi))
+    if len(dengar) < 3 or difflib.SequenceMatcher(None, " ".join(dengar[:5]), " ".join(naskah[:min(5, len(dengar))]), autojunk=False).ratio() < 0.75:
+        raise RuntimeError("awal suara tidak sama dengan awal naskah")
+
+
 def dengarkan(wav: Path, narasi: list[str], kunci: list[str]):
     mp3 = wav.with_suffix(".mp3")
     subprocess.run([video.ffmpeg(), "-v", "error", "-y", "-i", str(wav), "-b:a", "48k", str(mp3)], check=True, timeout=60)
-    isi = {"contents": [{"parts": [{"text": "Transkripsikan persis semua ucapan dari awal sampai akhir. Jawab transkripnya saja."},
+    isi = {"contents": [{"parts": [{"text": "Transkripsikan persis semua ucapan dari awal sampai akhir, dalam bahasa apa pun yang terdengar. Jawab transkripnya saja."},
                                    {"inlineData": {"mimeType": "audio/mp3", "data": base64.b64encode(mp3.read_bytes()).decode()}}]}], "generationConfig": {"temperature": 0}}
     n = 0.0
     for _ in range(2):  # pendengarnya kadang menjawab kosong
-        n = max(n, cocok(" ".join(narasi), _gemini(PENDENGAR, isi, kunci)["text"]))
+        t = _gemini(PENDENGAR, isi, kunci)["text"]
+        if tambahan(" ".join(narasi), t):
+            raise RuntimeError("ada ucapan di luar naskah")
+        n = max(n, cocok(" ".join(narasi), t))
         if n >= 0.8:
             return
     raise RuntimeError(f"suara tidak cocok dengan naskah ({n:.0%})")
@@ -281,20 +302,21 @@ def rekam(data: dict, suara: Path, keluar: Path):
         baru.unlink(missing_ok=True)
 
 
-def buat(adegan: list[dict], kaki: str, keluar: Path, kunci: list[str], foto: bytes = b"") -> float:
-    """-> lama video dalam detik. Suara yang salah dibaca dibuat ulang sekali."""
+def buat(adegan: list[dict], kaki: str, keluar: Path, kunci: list[str], foto: list[bytes] = ()) -> float:
+    """-> lama video dalam detik. Suara yang salah dibaca dibuat ulang paling banyak tiga kali."""
     narasi = [a["narasi"] for a in adegan]
     with tempfile.TemporaryDirectory(prefix="kantor-suara-") as t:
         kerja = Path(t)
-        for ulang in (False, True):
+        for sisa in (3, 2, 1, 0):
             try:
                 wav = ucapkan(narasi, kunci)
                 (kerja / "asli.wav").write_bytes(wav)
+                periksa_awal(kerja / "asli.wav", narasi, kunci)
                 dengarkan(kerja / "asli.wav", narasi, kunci)
                 isi, teks, akhir = susun(wav, adegan, kerja)
                 break
             except RuntimeError:
-                if ulang:
+                if not sisa:
                     raise
-        rekam({"adegan": isi, "teks": teks, "akhir": akhir, "kaki": kaki, "foto": "data:image/jpeg;base64," + base64.b64encode(foto).decode() if foto else ""}, kerja / "suara.wav", keluar)
+        rekam({"adegan": isi, "teks": teks, "akhir": akhir, "kaki": kaki, "foto": ["data:image/jpeg;base64," + base64.b64encode(f).decode() for f in foto]}, kerja / "suara.wav", keluar)
     return akhir

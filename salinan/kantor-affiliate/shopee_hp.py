@@ -177,14 +177,53 @@ def letak_foto(k: dict, l: list[dict]) -> list[int] | None:
     return max(cocok, key=lambda q: q[3], default=None)
 
 
-def ambil_foto(nama: str) -> bytes | None:
-    """Foto produk yang tampil di hasil pencarian, dipotong dari layar supaya Shopee tidak perlu izin membuka galeri."""
-    k, l = cari_kartu(nama)
-    if not (q := letak_foto(k, l)):
-        return None
-    r = subprocess.run([video.ffmpeg(), "-v", "error", "-i", "-", "-vf", f"crop={q[2] - q[0]}:{q[3] - q[1]}:{q[0]}:{q[1]}", "-frames:v", "1", "-q:v", "2", "-f", "mjpeg", "-"],
+def _potong(q: list[int], saring: str = "") -> bytes | None:
+    r = subprocess.run([video.ffmpeg(), "-v", "error", "-i", "-", "-vf", f"crop={q[2] - q[0]}:{q[3] - q[1]}:{q[0]}:{q[1]}{saring}", "-frames:v", "1", "-q:v", "2", "-f", "mjpeg", "-"],
                        input=hp._potret(), capture_output=True, timeout=30)
     return r.stdout if r.returncode == 0 and r.stdout[:2] == b"\xff\xd8" else None
+
+
+def letak_album(l: list[dict]) -> dict[int, list[int]]:
+    """Foto di menu bagikan yang terlihat utuh: nomor urut -> kotaknya. Nomornya dari tulisan 3/14 di atas foto."""
+    hasil = {}
+    for b in l:
+        q = b["kotak"]
+        if b["kelas"].endswith("ImageView") and q[1] < 200 and q[2] - q[0] > 690 and q[3] - q[1] > 690:
+            for t in l:
+                x, y = (t["kotak"][0] + t["kotak"][2]) // 2, (t["kotak"][1] + t["kotak"][3]) // 2
+                if (m := re.fullmatch(r"(\d+)/\d+", t["teks"])) and q[0] < x < q[2] and q[1] < y < q[3]:
+                    hasil[int(m[1])] = q
+    return hasil
+
+
+def ambil_album(k: dict, banyak: int = 5) -> list[bytes]:
+    """Foto kedua dan seterusnya dari menu bagikan. Tombol unduh dan nomor di atas foto dihaluskan."""
+    posting._sh("input tap {} {}".format(*k["bagikan"]))
+    posting.tunggu("Salin Link", detik=15)
+    posting._tidur(2)
+    foto: dict[int, bytes] = {}
+    l = posting.layar()
+    for _ in range(banyak + 3):
+        kanan = [b["kotak"][0] for b in l if b["kelas"].endswith("ImageView") and b["kotak"][1] < 200 and b["kotak"][3] - b["kotak"][1] > 690 and b["kotak"][0] > 367]
+        geser = min(800, max(120, min(kanan, default=780) - 180))  # foto berikutnya dibawa ke tengah, bukan digeser dengan jarak tetap
+        posting._sh(f"input swipe 960 430 {960 - geser} 430 1200")
+        posting._tidur(1)
+        l = posting.layar()
+        for n, q in letak_album(l).items():
+            if n > 1 and n not in foto and (b := _potong(q, ",delogo=x=565:y=15:w=135:h=85,delogo=x=555:y=618:w=145:h=80")):
+                foto[n] = b
+        if len(foto) >= banyak:
+            break
+    posting._sh("input keyevent KEYCODE_BACK")
+    posting._tidur(2)
+    return [foto[n] for n in sorted(foto)][:banyak]
+
+
+def ambil_foto(nama: str) -> list[bytes]:
+    """Foto-foto produk, dipotong dari layar supaya Shopee tidak perlu izin membuka galeri."""
+    k, l = cari_kartu(nama)
+    utama = _potong(q) if (q := letak_foto(k, l)) else None
+    return [f for f in (utama, *ambil_album(k)) if f]
 
 
 def ambil_link(nama: str) -> tuple[str, str]:
@@ -304,8 +343,8 @@ def pilih(d: dict, tanya, kirim):
     except inti.Salah as e:
         return kirim("riset", f"🛒 Pilihan hari ini tidak dipakai lagi: {e}")
     inti.setujui_otomatis(id_, link)
-    if foto:
-        inti.foto_produk(id_).write_bytes(foto)
+    for n, f in enumerate(foto, 1):
+        inti.foto_produk(id_, n).write_bytes(f)
     with inti.buka() as db:
         s = inti.skor(inti.ambil(db, "produk", id_))
     kirim("riset", "\n".join([f"🛒 Produk dipilih: P{id_}", c["nama"], f"{inti.rp(c['harga'])} · komisi s.d. {c['komisi_persen']:g}% (sekitar {inti.rp(s['per_jual'])} per penjualan) · terjual {c['terjual']:,}+".replace(",", "."),

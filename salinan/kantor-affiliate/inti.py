@@ -213,10 +213,10 @@ def ajukan_produk(id_: int):
         antre(db, f"kartu:P{id_}", "kartu_produk", {"produk": id_})
 
 
-def foto_produk(id_: int) -> Path:
+def foto_produk(id_: int, n: int = 1) -> Path:
     p = rumah() / "produk"
     p.mkdir(exist_ok=True, mode=0o700)
-    return p / f"P{int(id_)}.jpg"
+    return p / (f"P{int(id_)}.jpg" if n == 1 else f"P{int(id_)}-{int(n)}.jpg")
 
 
 def setujui_otomatis(id_: int, link: str):

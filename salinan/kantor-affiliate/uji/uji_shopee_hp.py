@@ -31,7 +31,7 @@ class Uji(unittest.TestCase):
         s.buka_affiliate = s.kembali_ke_utama = lambda: None; s.cari = lambda k: None; s.hasil_cari = lambda n=3: s.kartu(LAYAR)
         s.ambil_link = lambda n: ("https://s.shopee.co.id/contohLink1", n + " dilengkapi pegangan panjang")
 
-        s.ambil_foto = lambda n: self.foto; self.foto = b"\xff\xd8foto"
+        s.ambil_foto = lambda n: self.foto; self.foto = [b"\xff\xd8satu", b"\xff\xd8dua"]
 
         @contextmanager
         def bebas(): yield
@@ -56,10 +56,12 @@ class Uji(unittest.TestCase):
         k = s.kartu(l)
         self.assertEqual([s.letak_foto(x, l) for x in k], [[22, 530, 531, 1050], [544, 530, 1053, 1050]])
         self.assertIsNone(s.letak_foto(k[0], LAYAR + [g(22, 800, 531, 1050)]))  # terpotong
-        self.jalan(); f = inti.foto_produk(self.produk()[0]["id"]); self.assertEqual(f.read_bytes(), self.foto); f.unlink()
+        self.jalan(); f = [inti.foto_produk(self.produk()[0]["id"], n) for n in (1, 2)]; self.assertEqual([x.read_bytes() for x in f], self.foto); [x.unlink() for x in f]
+        t = lambda s, x, y: g(x, y, x + 80, y + 40) | {"teks": s, "kelas": "android.widget.TextView"}
+        self.assertEqual(s.letak_album([g(-300, 76, 312, 789), g(346, 76, 1059, 789), t("2/14", 200, 720), t("3/14", 950, 720)]), {3: [346, 76, 1059, 789]})
 
     def test_tanpa_foto_tetap_jalan(self):
-        self.foto = None; self.jalan(); p = self.produk()[0]; self.assertEqual(p["status"], "disetujui"); self.assertFalse(inti.foto_produk(p["id"]).exists())
+        self.foto = []; self.jalan(); p = self.produk()[0]; self.assertEqual(p["status"], "disetujui"); self.assertFalse(inti.foto_produk(p["id"]).exists())
 
     def test_performa(self):
         self.assertEqual(s.performa(UTAMA), "Shopee Affiliate 26-12-2026: 0 klik, 3 pesanan, komisi kotor Rp1.250"); self.assertIsNone(s.performa(LAYAR))
