@@ -92,7 +92,7 @@ minyak:t=>{p('M-150 30Q-170-40-80-50Q-40-110 50-80Q150-90 155 10Q160 90 60 90Q-2
 bakteri:t=>{for(let i=0;i<8;i++){g.save();g.rotate(i*PI/4+t*.3);p('M0-90L0-128',0,14);el(0,-134,12,12,C.gr,7);g.restore()}el(0,0,96,96,C.gr);el(-32,-15,12,16,C.ink,0);el(32,-15,12,16,C.ink,0);p('M-28 30Q0 52 28 30',0,9)},
 bintang:t=>{p('M0-150L43-52L150-42L70 28L94 134L0 78L-94 134L-70 28L-150-42L-43-52Z',C.ye)}
 };
-function benda(n,x,y,k,t,gerak='diam'){const f=B[n]||B.paket;let r=0,dx=0,dy=0,s=k;
+function benda(n,x,y,k,t,gerak='diam'){const f=n=='foto_produk'&&FOTO?()=>{rr(-190,-194,380,388,26,C.w,C.ink,8);g.save();g.beginPath();g.roundRect(-182,-186,364,372,20);g.clip();g.drawImage(FOTO,-182,-186,364,372);g.restore()}:B[n]||B.paket;let r=0,dx=0,dy=0,s=k;
  if(gerak=='goyang')r=sin(t*4)*.09;else if(gerak=='getar'){dx=sin(t*46)*7;dy=sin(t*39)*4}else if(gerak=='melayang')dy=sin(t*2.6)*20;else if(gerak=='denyut')s=k*(1+sin(t*5)*.05);else if(gerak=='jatuh'){const q=cl(t/.7);dy=-620*(1-q*q)+(q>=1?-Math.abs(sin((t-.7)*7))*60*Math.exp(-(t-.7)*3):0)}else if(gerak=='putar')r=ease(t/1.2)*PI*2;else dy=sin(t*1.6)*6;
  at(x+dx,y+dy,s,()=>f(t),r)}
 function panah(x,y,k,r=0,col=C.or){at(x,y,k,()=>p('M-70-20L5-20L5-48L70 0L5 48L5 20L-70 20Z',col,7),r)}
@@ -152,13 +152,13 @@ tutup(t,a){judul(a.judul,t);benda(a.benda[0]||'hati',540,820,1.55*pop(t,.05),t,a
 };
 const bunyi=(t,a)=>t<a.bicara;
 function bungkus(s,n){const b=[];let k='';for(const w of s.split(' ')){if(k&&(k+' '+w).length>n){b.push(k);k=w}else k=k?k+' '+w:w}if(k)b.push(k);return b}
-let D;
+let D,FOTO;
 function gambar(T0){let i=0;while(i<D.adegan.length-1&&T0>=D.adegan[i+1].mulai)i++;const a=D.adegan[i],t=T0-a.mulai;g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.fillStyle=C.bg;g.fillRect(0,0,W,H);g.fillStyle='#EADFCB';for(let y=0;y<H;y+=54)for(let x=(y/54%2)*27;x<W;x+=54){g.beginPath();g.arc(x,y,4,0,7);g.fill()}
  if(a.tata!='cerita')el(540,880,470,470,i%2?'#DDEFE9':C.cr,0);
  g.save();if(i&&t<.28){g.translate((1-ease(t/.28))*240,0);g.globalAlpha=ease(t/.28)}A[a.tata](t,a);g.restore();
  let q=null;for(const x of D.teks)if(T0>=x.mulai-.05)q=x;if(q){const l=q.baris,h=l.length*80+44;at(540,1470,mix(.92,1,ease((T0-q.mulai+.05)/.16)),()=>{rr(-460,-h/2,920,h,30,C.ink,0);l.forEach((s,j)=>tx(s,0,(j-(l.length-1)/2)*80+3,54,j&&j==l.length-1?C.ye:C.w,'center',880))})}
  rr(90,1610,900,14,7,'#E0D3BC',0);rr(90,1610,Math.max(14,900*cl(T0/D.akhir)),14,7,C.or,0);tx(D.kaki,540,1662,30,'#6b7c80','center',940,'Arial')}
-(async()=>{D=await(await fetch('/data')).json();const kirim=async(u,m)=>{const b=await new Promise(r=>c.toBlob(r,'image/jpeg',m));await fetch(u,{method:'POST',body:b})};
+(async()=>{D=await(await fetch('/data')).json();if(D.foto){FOTO=new Image();FOTO.src=D.foto;await FOTO.decode()}const kirim=async(u,m)=>{const b=await new Promise(r=>c.toBlob(r,'image/jpeg',m));await fetch(u,{method:'POST',body:b})};
 if(D.lembar){// lembar periksa semua benda dan tokoh
  const n=Object.keys(B);g.fillStyle=C.bg;g.fillRect(0,0,W,H);n.forEach((x,i)=>{const X=80+(i%8)*131,Y=80+(i/8|0)*170;at(X,Y,.33,()=>B[x](1.2));tx(x,X,Y+78,18,C.ink,'center',0,'Arial')});const ex=['biasa','senang','kaget','takut','bingung','sedih','marah'];Object.keys(ORANG).forEach((o,j)=>ex.forEach((x,i)=>orang(o,85+i*150,1560+j*130-10,.27,1,x,i==0&&j==0)));await kirim('/s0',.92)}
 else if(D.cek)for(const x of D.cek){gambar(x);await kirim('/s'+x,.85)}

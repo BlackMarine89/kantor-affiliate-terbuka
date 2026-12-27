@@ -100,11 +100,11 @@ def siapkan():
     with buka() as db:
         db.execute("PRAGMA journal_mode=WAL")
         db.executescript(SKEMA)
-        ada = {r[1] for r in db.execute("PRAGMA table_info(klip)")}
-        for nama, jenis in (("mesin", "TEXT NOT NULL DEFAULT ''"), ("ulang", "INTEGER NOT NULL DEFAULT 0"), ("cek", "TEXT NOT NULL DEFAULT ''")):
-            if nama not in ada:
+        for tabel, nama, jenis in (("klip", "mesin", "TEXT NOT NULL DEFAULT ''"), ("klip", "ulang", "INTEGER NOT NULL DEFAULT 0"), ("klip", "cek", "TEXT NOT NULL DEFAULT ''"),
+                                   ("produk", "link_aff", "TEXT NOT NULL DEFAULT ''")):
+            if nama not in {r[1] for r in db.execute(f"PRAGMA table_info({tabel})")}:
                 try:
-                    db.execute(f"ALTER TABLE klip ADD COLUMN {nama} {jenis}")
+                    db.execute(f"ALTER TABLE {tabel} ADD COLUMN {nama} {jenis}")
                 except sqlite3.OperationalError as e:  # layanan lain menambahkannya lebih dulu
                     if "duplicate column" not in str(e):
                         raise
@@ -213,6 +213,19 @@ def ajukan_produk(id_: int):
         antre(db, f"kartu:P{id_}", "kartu_produk", {"produk": id_})
 
 
+def foto_produk(id_: int) -> Path:
+    p = rumah() / "produk"
+    p.mkdir(exist_ok=True, mode=0o700)
+    return p / f"P{int(id_)}.jpg"
+
+
+def setujui_otomatis(id_: int, link: str):
+    """Produk pilihan Agen Riset langsung bisa dipakai (izin Pemilik, 27 Desember 2026). Videonya tetap menunggu /setuju sebelum tayang."""
+    with ubah() as db:
+        if db.execute("UPDATE produk SET status='disetujui',link_aff=? WHERE id=? AND status='baru'", (link, id_)).rowcount:
+            db.execute("INSERT OR REPLACE INTO keputusan VALUES(?,?,?,?,?,?)", (f"P{id_}", "setuju", "otomatis", "Agen Riset", "dipilih otomatis", kini()))
+
+
 # ---------- Antrean ----------
 
 def antre(db, kunci: str, jenis: str, data: dict):
@@ -240,7 +253,7 @@ def pulihkan_macet(batas: float = 1200):
     """Pekerjaan yang terputus. Pembuatan konten aman diulang; pengiriman pesan tidak, jadi hanya ditandai."""
     with ubah() as db:
         lama = time.time() - batas
-        db.execute("UPDATE pekerjaan SET status='antri' WHERE status='jalan' AND jenis IN('konten','usul','mingguan','klip','cek_klip','harian_tulis','harian_video') AND coba<3 AND diubah<?", (lama,))
+        db.execute("UPDATE pekerjaan SET status='antri' WHERE status='jalan' AND jenis IN('konten','usul','pilih_produk','mingguan','klip','cek_klip','harian_tulis','harian_video') AND coba<3 AND diubah<?", (lama,))
         db.execute("UPDATE pekerjaan SET status='perlu_dicek',galat='terputus saat berjalan' WHERE status='jalan' AND diubah<?", (lama,))
 
 
@@ -262,11 +275,12 @@ def putuskan(kode: str, id_: int, putusan: str, oleh_id: str, oleh_nama: str, al
         raise Salah("Revisi hanya untuk konten dan perlu catatan, contoh: /revisi K5 hook lebih singkat")
     with ubah() as db:
         r = ambil(db, tabel, id_)
-        boleh = ("menunggu", "ditahan") if putusan in ("tolak", "revisi") and kode == "K" else ("menunggu",)
+        # Produk pilihan otomatis bisa dibatalkan manusia kapan saja.
+        boleh = ("menunggu", "ditahan") if putusan in ("tolak", "revisi") and kode == "K" else ("menunggu", "disetujui") if kode == "P" and putusan == "tolak" else ("menunggu",)
         if r["status"] not in boleh:
             raise Salah(f"{kode}{id_} tidak sedang menunggu keputusan (status: {r['status']}).")
         baru = {"setuju": "disetujui", "tolak": "ditolak", "revisi": "direvisi"}[putusan]
-        db.execute("INSERT INTO keputusan VALUES(?,?,?,?,?,?)", (f"{kode}{id_}", putusan, str(oleh_id), oleh_nama, alasan, kini()))
+        db.execute("INSERT OR REPLACE INTO keputusan VALUES(?,?,?,?,?,?)", (f"{kode}{id_}", putusan, str(oleh_id), oleh_nama, alasan, kini()))
         db.execute(f"UPDATE {tabel} SET status=? WHERE id=?", (baru, id_))
         if kode == "P" and putusan == "setuju":
             antre(db, f"konten:P{id_}:1", "konten", {"produk": id_, "versi": 1, "catatan": ""})
@@ -682,6 +696,8 @@ def ringkasan() -> str:
                  f"Siap diposting: {', '.join(siap) or 'tidak ada'}",
                  f"Sudah tayang: {n('SELECT COUNT(*) FROM konten WHERE status=?', 'tayang') + n('SELECT COUNT(*) FROM harian WHERE status=?', 'tayang')} konten",
                  f"Komisi tercatat: {rp(n('SELECT COALESCE(SUM(nilai),0) FROM komisi'))} dari {n('SELECT COUNT(*) FROM komisi')} pesanan"]
+        if r := db.execute("SELECT nilai FROM setelan WHERE kunci='performa_shopee'").fetchone():
+            baris.append(r[0])
         if macet:
             baris.append(f"Perlu dicek: {macet} pekerjaan bermasalah")
         return "\n".join(baris)

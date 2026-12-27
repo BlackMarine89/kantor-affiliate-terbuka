@@ -2,7 +2,8 @@
 
 Tombol terakhir hanya ditekan bila akun, caption, dan label AI di layar terbukti benar. Statusnya ditulis sebelum tombol ditekan,
 dan yang sudah ditekan tidak pernah diulang sendiri, supaya tidak ada posting dobel.
-Konten produk tetap diposting manusia, karena link affiliate dan keterangan promosinya harus dipasang sendiri.
+Konten produk hanya ke Facebook, dengan link komisi yang sudah diperiksa di kolom "Add affiliate link" (izin Pemilik dan Rekan, 27 Desember 2026).
+Iklan berbayar (Boost) selalu dimatikan. Bila HP sedang dipakai orang, pekerjaannya menunggu.
 """
 from __future__ import annotations
 
@@ -14,6 +15,8 @@ import tempfile
 import time
 import unicodedata
 import xml.etree.ElementTree as ET
+from contextlib import contextmanager
+from importlib import import_module
 from pathlib import Path
 
 if __package__:
@@ -24,17 +27,28 @@ else:
     import hp_agen
     import inti
 
-NAMA = {"instagram": "Instagram", "tiktok": "TikTok"}
-LINK = {"instagram": "https://www.instagram.com/{}/", "tiktok": "https://www.tiktok.com/@{}"}
+NAMA = {"instagram": "Instagram", "tiktok": "TikTok", "facebook": "Facebook"}
+AKUN = ("instagram", "tiktok")
+LINK = {"instagram": "https://www.instagram.com/{}/", "tiktok": "https://www.tiktok.com/@{}", "facebook": ""}
 PINTU = {"instagram": "com.instagram.android/com.instagram.share.handleractivity.ReelShareHandlerActivity",
-         "tiktok": "com.ss.android.ugc.trill/com.ss.android.ugc.aweme.share.SystemShareActivity"}
+         "tiktok": "com.ss.android.ugc.trill/com.ss.android.ugc.aweme.share.SystemShareActivity",
+         "facebook": "com.facebook.katana/com.facebook.inspiration.fbshorts.shareintent.InpirationFbShortsShareAlias"}
 FOLDER = "/sdcard/Movies/Kantor"
 SKEMA = ("CREATE TABLE IF NOT EXISTS posting(harian_id INTEGER NOT NULL, app TEXT NOT NULL, status TEXT NOT NULL, "
          "keterangan TEXT NOT NULL DEFAULT '', waktu TEXT NOT NULL, PRIMARY KEY(harian_id,app))")
 
 
+def _toko():
+    """shopee_hp memakai modul ini juga, jadi dimuat belakangan."""
+    return import_module(f"{__package__}.shopee_hp" if __package__ else "shopee_hp")
+
+
 class Gagal(Exception):
     pass
+
+
+class Sibuk(Exception):
+    """HP sedang dipakai orang; pekerjaannya ditunda, bukan gagal."""
 
 
 CATATAN: list[str] = []  # hal kecil dari posting yang sedang berjalan, ikut dilaporkan
@@ -62,22 +76,30 @@ def atur(nyala: bool | None = None, akun: dict | None = None, facebook: dict | N
     if nyala is not None:
         s["nyala"] = nyala
     if akun is not None:
-        s["akun"] = {a: n for a, n in akun.items() if a in NAMA}
+        s["akun"] = {a: n for a, n in akun.items() if a in AKUN}
     if facebook is not None:  # {"nama": nama profil Facebook, "nyala": bool}; ikut lewat Reels Instagram
         s["facebook"] = {**s.get("facebook", {}), **facebook}
     with inti.ubah() as db:
         db.execute("INSERT OR REPLACE INTO setelan VALUES('posting',?)", (json.dumps(s),))
 
 
+def tujuan(s: dict, h: dict) -> list[str]:
+    """Produk hanya ke Facebook: di sana link komisinya bisa dipasang. Yang lain ke Instagram (ikut Facebook) dan TikTok."""
+    fb = s.get("facebook", {})
+    if h["jenis"] == "produk":
+        return ["facebook"] if fb.get("nyala") and fb.get("nama") else []
+    return list(s["akun"])
+
+
 def antrekan(db, h: dict) -> list[str]:
     """Dipanggil dalam transaksi /setuju. Mengembalikan aplikasi yang akan diposting."""
     s = setelan(db)
-    if not s["nyala"] or h["jenis"] == "produk":
+    if not s["nyala"]:
         return []
-    for a in s["akun"]:
+    for a in tujuan(s, h):
         db.execute("INSERT OR IGNORE INTO posting VALUES(?,?,'antri','',?)", (h["id"], a, inti.kini()))
         inti.antre(db, f"posting:C{h['id']}:{a}", "posting", {"harian": h["id"], "app": a})
-    return list(s["akun"])
+    return tujuan(s, h)
 
 
 def minta(id_: int) -> str:
@@ -88,11 +110,11 @@ def minta(id_: int) -> str:
         # Yang sudah tayang di satu aplikasi masih boleh diulang untuk aplikasi yang gagal.
         if h["status"] != "disetujui" and not (h["status"] == "tayang" and "gagal" in lama.values()):
             raise inti.Salah(f"C{id_} tidak sedang menunggu diposting (status: {harian.STATUS[h['status']]}).")
-        if h["jenis"] == "produk":
-            raise inti.Salah("Konten produk diposting sendiri, karena link affiliate-nya harus dipasang manusia.")
         if not s["nyala"]:
             raise inti.Salah("Posting otomatis sedang mati. Nyalakan: /hp posting nyala")
-        for a in s["akun"]:
+        if not tujuan(s, h):
+            raise inti.Salah("Konten produk diposting ke Facebook, dan itu sedang mati. Nyalakan: /hp posting facebook nyala")
+        for a in tujuan(s, h):
             if lama.get(a) == "gagal" or (a not in lama and h["status"] == "disetujui"):
                 db.execute("INSERT OR REPLACE INTO posting VALUES(?,?,'antri','',?)", (id_, a, inti.kini()))
                 inti.antre(db, f"posting:C{id_}:{a}:{time.time():.0f}", "posting", {"harian": id_, "app": a})
@@ -108,6 +130,33 @@ def tandai(id_: int, app: str, status: str, ket: str = ""):
 
 
 # ---------- Layar ----------
+
+DIAM = 90  # detik tanpa sentuhan orang sebelum HP dipakai otomatis
+
+
+def dipakai_orang() -> bool:
+    """Sentuhan terakhir di layar belum lama, dan bukan dari program ini."""
+    m = re.search(r"\blastUserActivityTime=\d+ \((\d+) ms ago\)", _sh("dumpsys power | grep ' lastUserActivityTime='"))
+    lalu = int(m[1]) / 1000 if m else 1e9
+    f = hp.sentuh()
+    return lalu < DIAM and time.time() - lalu > (f.stat().st_mtime if f.exists() else 0) + 3
+
+
+@contextmanager
+def pakai_hp():
+    """Satu pemakai pada satu waktu, dan tidak pernah merebut HP dari orang."""
+    with hp_agen._kunci:
+        if not hp.status()["tersambung"]:
+            raise Gagal("HP tidak tersambung")
+        if dipakai_orang():
+            raise Sibuk("HP sedang dipakai orang")
+        if "isKeyguardShowing=true" in _sh("input keyevent KEYCODE_WAKEUP; dumpsys window | grep -o 'isKeyguardShowing=[a-z]*'"):
+            raise Gagal("layar HP terkunci")
+        try:
+            yield
+        finally:
+            _sh("input keyevent KEYCODE_HOME")
+
 
 def _sh(p: str, t=25) -> str:
     return hp.adb("-s", hp.ALAT, "shell", p, t=t)
@@ -447,9 +496,137 @@ def tekan_tt(b: dict):
     raise Gagal("masih di halaman posting setelah tombol ditekan")
 
 
+# ---------- Facebook ----------
+
+def _teks(l: list[dict], pola: str) -> dict | None:
+    return next((b for b in l if re.fullmatch(pola, b["teks"], re.I | re.S)), None)
+
+
+def terlihat_fb(akun: str, caption: str) -> bool:
+    """Reel terbaru di profil memuat caption ini. Sekaligus memastikan akunnya benar."""
+    buka("facebook", 7)
+    for _ in range(6):  # letak menunya berubah-ubah, jadi dicari menurut nama
+        if b := _teks(layar(), r"(Profile|Profil), tab \d.*"):
+            ketuk(b, 5)
+            break
+        _tidur(1.5)
+    else:
+        raise Gagal("menu profil Facebook tidak ditemukan")
+    for _ in range(3):
+        l = layar()
+        if cari(l, akun) and (r := cari(l, "Reels", "Reel")):
+            break
+        _tidur(2)
+    else:
+        raise Gagal(f"profil Facebook {akun} tidak terbaca")
+    ketuk(r, 5)
+    l = layar()
+    petak = cari(l, "Create reel", "Buat reel")
+    if not petak:
+        raise Gagal("daftar Reels Facebook tidak terbaca")
+    y = (petak["kotak"][1] + petak["kotak"][3]) // 2
+    _sh(f"input tap 540 {min(y, 2050)}")  # petak pertama di sebelah "Create reel" adalah yang terbaru
+    _tidur(5)
+    awal = _rapat(caption)[:50]
+    for _ in range(3):
+        if any(awal in _rapat(b["teks"]) for b in layar()):
+            return True
+        _sh("input tap 540 700")  # menjeda video supaya layar bisa dibaca
+        _tidur(2)
+    return False
+
+
+def pasang_link(link: str, nama: str):
+    """Kolom resmi Facebook untuk link komisi. Pratinjaunya harus produk yang sama."""
+    s = _toko()
+    ketuk(tunggu("Add affiliate link"), 4)
+    ketuk(tunggu("Create custom link"), 3)
+
+    def kolom(nama_kolom):  # tulisan kecil dan kotaknya bernama sama; kotaknya yang terbesar
+        cocok = [b for b in layar() if b["teks"].rstrip(", ") == nama_kolom]
+        if not cocok:
+            raise Gagal(f"kolom {nama_kolom} di formulir link Facebook tidak ada")
+        return max(cocok, key=lambda b: (b["kotak"][2] - b["kotak"][0]) * (b["kotak"][3] - b["kotak"][1]))
+    pendek = " ".join([k for k in caption_hp(nama).split("|")[-1].split() if not re.search(r"\d", k)][:5])[:40].strip() or "Lihat produk"  # tanpa nama toko dan angka
+    ketuk(kolom("URL"), 1.5)
+    _sh("input text " + shlex.quote(link))
+    _tidur(5)  # pratinjau muncul dan menggeser kolom di bawahnya
+    ketuk(kolom("Link name (optional)"), 1.5)
+    _sh("input text " + shlex.quote(pendek.replace(" ", "%s")))
+    _tidur(2)
+    l = layar()
+    if not cari(l, link) or not cari(l, pendek):
+        raise Gagal("isian link affiliate Facebook tidak sama")
+    if not any(s.mirip(nama, b["teks"]) for b in l if b["teks"] != pendek):
+        raise Gagal("pratinjau link Facebook bukan produk yang disetujui")
+    ketuk(tunggu("Save"), 4)
+    tunggu("Product added")
+    ketuk(tunggu("Save"), 4)
+    tunggu("Share now")
+
+
+def siap_fb(caption: str, akun: str, link: str, nama: str) -> dict:
+    for _ in range(8):
+        if "InspirationCameraActivity" in _sh("dumpsys window | grep mCurrentFocus=W"):
+            break
+        _tidur(2)
+    else:
+        raise Gagal("pengunggah Reels Facebook tidak terbuka")
+    _tidur(3)
+    _sh("input tap 988 2005")  # Next; layar ini memutar video, jadi tidak bisa dibaca
+    _tidur(4)
+    tunggu("New reel")
+    l = layar()
+    if not cari(l, akun):
+        raise Gagal(f"Facebook sedang memakai akun lain, bukan {akun}")
+    if not _teks(l, r"Who can see this reel\?, Public"):
+        raise Gagal("posting Facebook tidak disetel untuk semua orang")
+    isi_caption(lambda: next((b for b in layar() if b["kelas"].endswith(("EditText", "AutoCompleteTextView"))), None), caption)
+    for _ in range(4):
+        if (b := cari(layar(), "Add affiliate link")) and b["kotak"][3] < 1850:
+            break
+        _sh("input swipe 700 1650 700 700 600")  # jauh dari tombol Share now
+        _tidur(2)
+    else:
+        raise Gagal("pilihan link affiliate Facebook tidak ditemukan")
+    pasang_link(link, nama)
+    geser = 0
+    for _ in range(12):
+        l = layar()
+        bagikan = cari(l, "Share now")
+        ai, iklan = _teks(l, r"Add AI label, .+"), _teks(l, r"Boost reel, (on|off)")
+        if not (bagikan and ai and iklan and ai["kotak"][3] < bagikan["kotak"][1] - 20):
+            geser += 1
+            if geser > 5:
+                raise Gagal("label AI Facebook tidak ditemukan")
+            _sh("input swipe 700 1500 700 1000 500")
+            _tidur(2)
+            continue
+        if iklan["nyala"]:
+            ketuk(iklan, 3)
+        elif not ai["nyala"]:
+            ketuk(ai, 3)
+        elif not _teks(l, r"Sharing to Instagram, Off") and _teks(l, r"Sharing to Instagram, .+"):
+            raise Gagal("Facebook ingin ikut membagikan ke Instagram")
+        elif not any(b["teks"].startswith("Add affiliate link, ") for b in l):
+            raise Gagal("link affiliate tidak terpasang")
+        else:
+            return bagikan
+    raise Gagal("label AI Facebook tidak mau menyala")
+
+
+def tekan_fb(b: dict):
+    ketuk(b, 6)
+    for _ in range(4):
+        if "UnifiedShareSheetActivity" not in _sh("dumpsys window | grep mCurrentFocus=W"):
+            return
+        _tidur(3)
+    raise Gagal("masih di halaman posting setelah tombol ditekan")
+
+
 # ---------- Pekerjaan ----------
 
-ALUR = {"instagram": (profil_ig, siap_ig, tekan_ig), "tiktok": (profil_tt, siap_tt, tekan_tt)}
+ALUR = {"instagram": (profil_ig, siap_ig, tekan_ig), "tiktok": (profil_tt, siap_tt, tekan_tt), "facebook": (terlihat_fb, siap_fb, tekan_fb)}
 
 
 def coba(id_: int, app: str, akun: str, kering: bool = False) -> str:
@@ -459,9 +636,19 @@ def coba(id_: int, app: str, akun: str, kering: bool = False) -> str:
     if h["status"] not in ("disetujui", "tayang"):
         raise Gagal("kontennya tidak lagi berstatus disetujui")
     caption = caption_hp(h["caption"])
-    sebelum = profil(akun)
+    if app == "facebook":
+        with inti.buka() as db:
+            if inti.ambil(db, "produk", h["produk_id"])["status"] != "disetujui":
+                raise Gagal("produknya sudah ditolak")
+        tambahan = (akun, *_toko().link_produk(h["produk_id"]))
+        if profil(akun, caption) and not kering:
+            raise Gagal("video dengan caption ini sudah ada di profil")
+        tampil = lambda: profil(akun, caption)
+    else:
+        tambahan, sebelum = (), profil(akun)
+        tampil = lambda: profil(akun) > sebelum
     buka_pengunggah(app, kirim_berkas(id_))
-    b = siap(caption)
+    b = siap(caption, *tambahan)
     if kering:
         return "siap"
     tandai(id_, app, "ditekan")  # sejak baris ini tidak ada pengulangan otomatis
@@ -469,7 +656,7 @@ def coba(id_: int, app: str, akun: str, kering: bool = False) -> str:
     _tidur(25)  # menunggu unggahan
     for _ in range(4):
         try:
-            if profil(akun) > sebelum:
+            if tampil():
                 return "tayang"
         except Gagal:
             pass
@@ -480,40 +667,37 @@ def coba(id_: int, app: str, akun: str, kering: bool = False) -> str:
 def kerjakan(d: dict, kirim):
     id_, app = d["harian"], d["app"]
     s = setelan()
-    akun = s["akun"].get(app)
+    akun = s["akun"].get(app) if app != "facebook" else s.get("facebook", {}).get("nyala") and s["facebook"].get("nama")
     with inti.buka() as db:
         r = db.execute("SELECT status FROM posting WHERE harian_id=? AND app=?", (id_, app)).fetchone()
     if not r or r[0] != "antri":
         return
     if not s["nyala"] or not akun:
         return tandai(id_, app, "gagal", "posting otomatis dimatikan")
+    if hp.status()["tersambung"] and dipakai_orang():
+        raise Sibuk("HP sedang dipakai orang")
     tandai(id_, app, "jalan")
     hasil, galat = "", ""
-    with hp_agen._kunci:
-        for _ in range(2):
-            (inti.rumah() / "denyut").touch()
-            CATATAN.clear()
-            try:
-                if not hp.status()["tersambung"]:
-                    raise Gagal("HP tidak tersambung")
-                if "isKeyguardShowing=true" in _sh("input keyevent KEYCODE_WAKEUP; dumpsys window | grep -o 'isKeyguardShowing=[a-z]*'"):
-                    raise Gagal("layar HP terkunci")
+    for _ in range(2):
+        (inti.rumah() / "denyut").touch()
+        CATATAN.clear()
+        try:
+            with pakai_hp():
                 hasil = coba(id_, app, akun)
-                break
-            except Exception as e:
-                galat = str(e) if isinstance(e, (Gagal, inti.Salah)) else type(e).__name__
-                with inti.buka() as db:
-                    if db.execute("SELECT status FROM posting WHERE harian_id=? AND app=?", (id_, app)).fetchone()[0] == "ditekan":
-                        hasil = "ditekan"
-                        break
-        _sh("input keyevent KEYCODE_HOME")
+            break
+        except Exception as e:
+            galat = str(e) if isinstance(e, (Gagal, Sibuk, inti.Salah)) else type(e).__name__
+            with inti.buka() as db:
+                if db.execute("SELECT status FROM posting WHERE harian_id=? AND app=?", (id_, app)).fetchone()[0] == "ditekan":
+                    hasil = "ditekan"
+                    break
     if hasil == "tayang":
         tandai(id_, app, "tayang")
         with inti.ubah() as db:
             db.execute("UPDATE harian SET status='tayang',url_post=COALESCE(NULLIF(url_post,''),?) WHERE id=?", (LINK[app].format(akun), id_))
         fb = s.get("facebook", {})
         hp._catat(f"C{id_} diposting ke {NAMA[app]}")
-        teks = f"✅ C{id_} sudah tayang di {NAMA[app]} @{akun}, dengan label AI" + (f" dan dibagikan ke Facebook {fb['nama']}" if app == "instagram" and fb.get("nyala") and not CATATAN else "") + f".\n{LINK[app].format(akun)}" + "".join(f"\n⚠️ {c}" for c in CATATAN)
+        teks = f"✅ C{id_} sudah tayang di {NAMA[app]} {'' if app == 'facebook' else '@'}{akun}, dengan label AI" + (" dan link komisi" if app == "facebook" else "") + (f" dan dibagikan ke Facebook {fb['nama']}" if app == "instagram" and fb.get("nyala") and not CATATAN else "") + f".\n{LINK[app].format(akun)}" + "".join(f"\n⚠️ {c}" for c in CATATAN)
     elif hasil == "ditekan":
         tandai(id_, app, "ditekan", galat or "posting belum terlihat di profil")
         teks = f"⚠️ C{id_}: tombol posting {NAMA[app]} sudah ditekan, tetapi videonya belum terlihat di profil @{akun}. Tolong cek di HP. Saya tidak mengulang supaya tidak dobel."
@@ -530,12 +714,12 @@ def perintah(p: list[str]) -> str | None:
         return None
     if p[1:] in (["mati"], ["nyala"]):
         atur(p[1] == "nyala")
-        return "Konten nonproduk yang di-/setuju langsung diposting HP." if p[1] == "nyala" else "Posting otomatis dimatikan. Yang sudah masuk antrean juga batal. Nyalakan lagi: /hp posting nyala"
+        return "Konten yang di-/setuju langsung diposting HP: produk ke Facebook dengan link komisi, lainnya ke semua akun." if p[1] == "nyala" else "Posting otomatis dimatikan. Yang sudah masuk antrean juga batal. Nyalakan lagi: /hp posting nyala"
     if p[1:2] == ["facebook"] and p[2:] in (["mati"], ["nyala"]):
         if not setelan().get("facebook", {}).get("nama"):
             raise inti.Salah("Nama profil Facebook belum disetel. Minta Claude memasangnya.")
         atur(facebook={"nyala": p[2] == "nyala"})
-        return "Posting Instagram berikutnya ikut dibagikan ke Facebook." if p[2] == "nyala" else "Posting berikutnya tidak dibagikan ke Facebook."
+        return "Posting berikutnya ikut ke Facebook, termasuk konten produk." if p[2] == "nyala" else "Posting berikutnya tidak dibagikan ke Facebook."
     if len(p) == 2 and (m := re.fullmatch(r"c(\d{1,9})", p[1])):
         return minta(int(m[1]))
     raise inti.Salah("Pilihan: /hp posting C1, /hp posting mati, /hp posting nyala, /hp posting facebook mati, /hp posting facebook nyala")

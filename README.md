@@ -27,9 +27,9 @@ Status: tahap awal, berjalan di satu Mac. **Masukan sangat diterima**, termasuk 
 
 `P` berarti produk, `K` konten produk, dan `C` konten harian: cerita bersambung, pengetahuan, cara kerja sesuatu, mitos, atau produk. Perintah lain: `/papan`, `/ide`, `/atur`, `/jadwal`, `/hp`, `/perbaikan`.
 
-Kantor ini tidak mengarang testimoni dan menahan klaim yang tidak didukung data produk. Tidak ada yang diposting tanpa persetujuan manusia.
+Kantor ini tidak mengarang testimoni dan menahan klaim yang tidak didukung data produk. Video harian hanya diposting setelah `/setuju`. Lewat obrolan, agen bisa menekan tombol di HP tanpa konfirmasi tambahan; matikan dengan `/hp agen mati`.
 
-Posting otomatis mati sampai Anda menyalakannya. Fitur ini mengetuk layar HP Android lewat adb, bukan API resmi, jadi **akun bisa dibatasi oleh Instagram, TikTok, atau Facebook**. Baca dulu ketentuan tiap aplikasi dan putuskan risikonya sendiri. Konten produk tetap diposting manusia.
+Posting otomatis mati sampai Anda menyalakannya. Fitur ini mengetuk layar HP Android lewat adb, bukan API resmi, jadi **akun bisa dibatasi oleh Instagram, TikTok, atau Facebook**. Baca dulu ketentuan tiap aplikasi dan putuskan risikonya sendiri. Konten produk hanya diposting ke Facebook, dengan link affiliate.
 
 ## Isi repo
 

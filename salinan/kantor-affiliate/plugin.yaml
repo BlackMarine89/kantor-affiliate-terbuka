@@ -4,6 +4,7 @@ description: Kantor agen affiliate - papan produk, konten, persetujuan, dan komi
 provides_tools:
   - produk_catat
   - produk_ajukan
+  - produk_pilih_shopee
   - papan_lihat
   - kinerja_lihat
   - hp_lihat

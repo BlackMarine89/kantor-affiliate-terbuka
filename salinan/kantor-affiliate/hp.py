@@ -29,12 +29,20 @@ IP_BOUND_IF = 25
 APLIKASI = {"shopee": "com.shopee.id", "tiktok": "com.ss.android.ugc.trill"}
 
 
+def sentuh() -> Path:
+    """Waktu berkas ini = kapan kantor terakhir menyentuh layar, untuk membedakannya dari sentuhan orang. Dipakai bersama semua proses."""
+    return inti.rumah() / "hp-sentuh"
+
+
 def adb(*a, t=12) -> str:
     try:
         r = subprocess.run([ADB, *a], capture_output=True, text=True, timeout=t)
         return (r.stdout + r.stderr).strip()
     except (subprocess.TimeoutExpired, OSError):
         return ""
+    finally:
+        if any(re.search(r"\binput (tap|swipe|text|keyevent)\b", x) for x in a):
+            sentuh().touch()
 
 
 def berkas() -> Path:

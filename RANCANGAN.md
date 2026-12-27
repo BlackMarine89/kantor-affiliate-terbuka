@@ -194,8 +194,8 @@ Komentar atau DM massal, akun palsu, pembelian sendiri untuk komisi, dan testimo
 
 - HP ini khusus untuk kantor, dan pemiliknya mengizinkan pemakaian penuh. Ini menggantikan batas "hanya dilihat" di bagian HP Samsung di atas.
 - Agen membaca tulisan di layar lalu mengetuk, mengetik, dan menggeser (`hp_agen.py`), hanya di Instagram, Threads, Facebook, TikTok, dan Shopee. Chat di dashboard tidak mendapat alat ini.
-- Tombol yang berakibat ke luar (posting, kirim, hapus, ikuti, simpan) dan sakelar baru ditekan setelah manusia mengetik `/hp ya KODE`. Kode berlaku sekali selama 10 menit, dan batal bila tampilan layar berubah.
-- Kata sandi, kode OTP, dan pembayaran selalu dikerjakan manusia. `/hp agen mati` menutup semuanya.
+- Tombol langsung ditekan tanpa kode konfirmasi (keputusan pemilik, 27 Desember 2026). Agen diinstruksikan menekan tombol yang berakibat ke luar hanya bila pemilik memintanya di percakapan; ini instruksi untuk model, bukan kunci di program. Setiap ketukan tercatat.
+- Kata sandi, kode OTP, pembayaran, iklan berbayar, dan penutupan akun diblokir di program berdasarkan tulisan tombolnya. `/hp agen mati` menutup semuanya.
 
 ## Posting otomatis lewat HP (27 Desember 2026)
 
@@ -204,5 +204,14 @@ Komentar atau DM massal, akun palsu, pembelian sendiri untuk komisi, dan testimo
 - Tombol terakhir hanya ditekan bila akunnya benar, caption di layar sama persis, dan label AI menyala. Di Instagram, tujuan berbagi yang tidak diminta dimatikan untuk reel itu saja.
 - Statusnya ditulis sebelum tombol ditekan. Yang sudah ditekan tidak pernah diulang sendiri, supaya tidak ada posting dobel.
 - Sakelar dikenali dari namanya, dan hanya yang benar-benar terlihat yang diketuk: bagian yang tertutup tombol Share tetap terbaca oleh uiautomator, sehingga mengetuknya berarti menekan Share.
-- Konten produk tetap diposting manusia, karena link affiliate dan keterangan promosinya harus dipasang sendiri.
+- Konten produk diposting ke Facebook saja, lihat bagian berikutnya.
 - Kelemahan: bergantung pada tampilan aplikasi berbahasa Inggris dan ukuran layar 1080x2316. Bila tampilannya berubah, posting berhenti dan melapor.
+
+## Alur affiliate Shopee lewat HP (27 Desember 2026)
+
+- `/hp produk` atau `/hp produk rak bumbu` mencari di menu Shopee Affiliate Program di HP (`shopee_hp.py`), memilih satu produk, menyalin link komisinya, dan mengambil foto produk dari layar. Halaman produk dan tombol beli tidak pernah dibuka. Produk pilihan agen langsung berstatus disetujui; videonya tetap menunggu `/setuju`.
+- Link hanya dipakai bila mengarah ke shopee.co.id dan memuat kode affiliate kantor. Kode itu disimpan di setelan basis data (`affiliate_shopee`), bukan di kode program.
+- Video produk memakai foto dari Shopee sesudah adegan pembuka. Bila fotonya tidak terambil, videonya memakai ilustrasi dan keterangan di video menyebutkannya.
+- Setelah `/setuju`, HP mengisi link di kolom "Add affiliate link" Facebook Reels. Tombol terakhir hanya ditekan bila akun, caption, dan produk di pratinjau link benar, label AI menyala, dan Boost mati.
+- Pekerjaan otomatis menunggu bila HP disentuh orang dalam 90 detik terakhir.
+- Sudah dicoba di HP nyata sampai sebelum tombol "Share now". Posting produk sungguhan belum pernah dijalankan saat catatan ini ditulis.

@@ -44,8 +44,88 @@ class Uji(unittest.TestCase):
         with self.assertRaises(inti.Salah): harian.putuskan(i, "setuju", "1", "I")
         with self.assertRaises(inti.Salah): p.minta(i)
 
-    def test_produk_dan_posisi_mati_tetap_manusia(self):
+    def test_produk_hanya_ke_facebook(self):
         self.assertIn("/tayang", harian.putuskan(self.konten("produk"), "setuju", "1", "I"))
+        with inti.ubah() as db: db.execute("DELETE FROM pekerjaan")
+        p.atur(facebook={"nama": "Toko A", "nyala": True}); self.addCleanup(lambda: p.atur(facebook={"nama": "", "nyala": False}))
+        t = harian.putuskan(self.konten("produk"), "setuju", "1", "I"); self.assertIn("Facebook", t); self.assertNotIn("TikTok", t)
+        self.assertEqual(len(self.isi("SELECT 1 FROM pekerjaan")), 1)
+        self.assertNotIn("Facebook", harian.putuskan(self.konten(), "setuju", "1", "I"))
+
+    def produk(self, status="disetujui", link="https://s.shopee.co.id/abc"):
+        import shopee_hp; asli = shopee_hp._arah; self.addCleanup(lambda: setattr(shopee_hp, "_arah", asli))
+        shopee_hp._arah = lambda l: "https://shopee.co.id/x/11111/22222?utm_source=an_1"
+        p.atur(facebook={"nama": "Toko A", "nyala": True}); self.addCleanup(lambda: p.atur(facebook={"nama": "", "nyala": False}))
+        i = self.konten("produk", "disetujui")
+        with inti.ubah() as db:
+            db.execute("INSERT OR REPLACE INTO setelan VALUES('affiliate_shopee','an_1')")
+            n = db.execute("INSERT INTO produk(marketplace,nama,url,url_kunci,link_aff,status,dibuat) VALUES('shopee','Rak Bumbu Dapur','u',?,?,?,'x')", (f"k{i}{status}{link}", link, status)).lastrowid
+            db.execute("UPDATE harian SET produk_id=? WHERE id=?", (n, i))
+        self.lihat = [False, True]; self.bekal = []
+        p.ALUR["facebook"] = (lambda akun, cap: self.lihat.pop(0) if self.lihat else True, lambda *a: (self.bekal.append(a), self.siap(a[0]))[1], self.tekan.append)
+        p.minta(i); return i
+
+    def test_facebook_dengan_link_komisi(self):
+        i = self.produk(); self.kerja(i, "facebook")
+        self.assertEqual(self.bekal, [("Halo #a", "Toko A", "https://s.shopee.co.id/abc", "Rak Bumbu Dapur")]); self.assertEqual(len(self.tekan), 1)
+        self.assertIn("link komisi", self.pesan[0][1]); self.assertEqual(self.isi("SELECT status FROM harian"), [("tayang",)])
+
+    def test_facebook_tidak_menekan_bila_link_salah_dobel_atau_ditolak(self):
+        i = self.produk(link=""); self.kerja(i, "facebook"); self.assertIn("link komisi", self.pesan[-1][1])
+        i = self.produk(status="ditolak"); self.kerja(i, "facebook"); self.assertIn("ditolak", self.pesan[-1][1])
+        i = self.produk(); self.lihat = [True, True]; self.kerja(i, "facebook"); self.assertIn("sudah ada", self.pesan[-1][1])
+        i = self.produk(link="https://s.shopee.co.id/abd")
+        with inti.ubah() as db: db.execute("UPDATE setelan SET nilai='an_2' WHERE kunci='affiliate_shopee'")
+        self.kerja(i, "facebook"); self.assertIn("tidak memakai kode affiliate", self.pesan[-1][1]); self.assertEqual(self.tekan, [])
+
+    def test_hp_dipakai_orang_menunggu(self):
+        import time
+        i = self.konten(status="disetujui"); p.minta(i); hp.sentuh().unlink() if hp.sentuh().exists() else None
+        p._sh = lambda s, t=0: "lastUserActivityTime=5 (2000 ms ago)" if "power" in s else ""
+        self.addCleanup(lambda a=self.sh: setattr(p, "_sh", a))
+        with self.assertRaises(p.Sibuk): self.kerja(i)
+        self.assertEqual(self.isi("SELECT status FROM posting WHERE app='instagram'"), [("antri",)])
+        hp.sentuh().touch(); os.utime(hp.sentuh(), (time.time() - 1,) * 2); self.kerja(i); self.assertEqual(len(self.tekan), 1)
+    sh = staticmethod(p._sh)
+
+    def layar_fb(self, **n):
+        l = [b("Share now", kotak=(260, 2010, 1000, 2130)), b("Boost reel, " + ("On" if n.get("iklan") else "Off"), sakelar=True, nyala=bool(n.get("iklan"))),
+             b("Add AI label, x", kotak=(0, 1680, 1080, 1868), sakelar=True), b("Add affiliate link, Rak", kotak=(0, 580, 1080, 700)), b("Add affiliate link", kotak=(0, 600, 1080, 650)),
+             b("New reel"), b("Toko A"), b("Who can see this reel?, Public"), b("Sharing to Instagram, Off")]
+        asli = {k: getattr(p, k) for k in ("layar", "isi_caption", "ketuk", "pasang_link", "_sh")}; self.addCleanup(lambda: [setattr(p, k, f) for k, f in asli.items()])
+        p.layar = lambda: l; p.isi_caption = p.pasang_link = lambda *a: None; p._sh = lambda *a, **k: "InspirationCameraActivity"
+        def ketuk(x, jeda=0):
+            x["nyala"] = not x["nyala"]
+            if x["teks"].startswith("Boost"): x["teks"] = "Boost reel, " + ("On" if x["nyala"] else "Off")
+        p.ketuk = ketuk; return l
+
+    def test_fb_label_ai_menyala_dan_iklan_mati(self):
+        l = self.layar_fb(iklan=True); f = lambda: p.siap_fb("x", "Toko A", "l", "n")
+        self.assertEqual(f()["teks"], "Share now"); self.assertEqual((l[1]["nyala"], l[2]["nyala"]), (False, True))
+        l[8]["teks"] = "Sharing to Instagram, On"
+        with self.assertRaisesRegex(p.Gagal, "Instagram"): f()
+        l[8]["teks"] = "Sharing to Instagram, Off"; l[3]["teks"] = "z"
+        with self.assertRaisesRegex(p.Gagal, "tidak terpasang"): f()
+        l[6]["teks"] = "Orang Lain"
+        with self.assertRaisesRegex(p.Gagal, "akun lain"): f()
+
+    def test_fb_kolom_caption_dikenali(self):
+        l = self.layar_fb(); k = b("Halo", kotak=(34, 1056, 1046, 1180)) | {"kelas": "android.widget.AutoCompleteTextView"}; l.append(k); dapat = []
+        p.isi_caption = lambda cari, c: dapat.append(cari()); p.siap_fb("Halo", "Toko A", "l", "n"); self.assertIs(dapat[0], k)
+
+    def test_fb_formulir_link(self):
+        l = [b("Add affiliate link"), b("Create custom link"), b("URL", kotak=(70, 620, 140, 660)), b("URL,,", kotak=(40, 550, 1040, 726)), b("Link name (optional)", kotak=(70, 880, 400, 920)),
+             b("Link name (optional),,", kotak=(40, 806, 1040, 982)), b("Save"), b("Product added"), b("Share now"), b("Tudung Saji Makanan Susun Plastik Rak")]
+        self.layar_fb(); asli = p.ketuk; tekan = []; self.addCleanup(lambda: setattr(p, "ketuk", asli)); p.pasang_link = self.link
+        p.layar = lambda: l; p.ketuk = lambda x, j=0: tekan.append(x["teks"])
+        def sh(s, t=0): l.append(b(s.split(" ", 2)[2].strip("'").replace("%s", " "))); return ""
+        p._sh = sh; p.pasang_link("https://s.shopee.co.id/abc", "POL | Tudung Saji Makanan 3 4 5 Susun Plastik Rak")
+        self.assertEqual(tekan[2:4], ["URL,,", "Link name (optional),,"]); self.assertTrue(any(x["teks"] == "Tudung Saji Makanan Susun Plastik" for x in l))
+        l.pop(9)
+        with self.assertRaisesRegex(p.Gagal, "bukan produk"): p.pasang_link("https://s.shopee.co.id/abc", "Sikat Kloset Duduk Jongkok")
+    link = staticmethod(p.pasang_link)
+
+    def test_posisi_mati_tetap_manusia(self):
         p.perintah(["posting", "mati"])
         self.assertIn("/tayang", harian.putuskan(self.konten(), "setuju", "1", "I"))
         self.assertEqual({r[0] for r in self.isi("SELECT jenis FROM pekerjaan")}, {"harian_paket"})

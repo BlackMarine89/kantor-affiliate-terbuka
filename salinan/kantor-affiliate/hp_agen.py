@@ -1,14 +1,12 @@
 """Agen Hermes memakai HP Samsung kantor, atas izin Pemilik dan Rekan (27 Desember 2026).
 
 Agen membaca teks layar lalu mengetuk, mengetik, dan menggeser, hanya di aplikasi dalam APLIKASI.
-Tombol yang berakibat ke luar (posting, kirim, hapus, ikuti, simpan) baru ditekan setelah manusia mengetik /hp ya KODE.
-Kata sandi, kode OTP, dan pembayaran tidak pernah disentuh.
+Sejak 27 Desember 2026 tombol ditekan tanpa kode konfirmasi, atas keputusan Pemilik; setiap ketukan tercatat.
+Kata sandi, kode OTP, pembayaran, iklan berbayar, dan penutupan akun tidak pernah disentuh.
 """
 from __future__ import annotations
 
-import json
 import re
-import secrets
 import shlex
 import threading
 import time
@@ -23,11 +21,7 @@ else:
 APLIKASI = {"instagram": "com.instagram.android", "threads": "com.instagram.barcelona", "facebook": "com.facebook.katana",
             "tiktok": "com.ss.android.ugc.trill", "shopee": "com.shopee.id"}
 LARANG = re.compile(r"\b(kata sandi|password|pin|otp|kode verifikasi|verification code|bayar|pembayaran|pay|payment|checkout|beli|buy|"
-                    r"transfer|tarik (dana|saldo)|withdraw|top ?up|isi saldo|kartu kredit|credit card|rekening)\b", re.I)
-AKIBAT = re.compile(r"^\W*(post(ing|kan)?|kirim(kan)?|send|bagikan|share|publish|terbitkan|unggah|upload|hapus|delete|remove|keluar|log ?out|"
-                    r"ikuti|follow|berhenti|unfollow|suka|like|komentar|comment|balas|reply|laporkan|report|blokir|block|minta|ajukan|submit|"
-                    r"konfirmasi|confirm|simpan|save|setuju|agree|accept|terima|izinkan|allow|aktifkan|nonaktifkan|turn|gabung|join|daftar|sign|"
-                    r"selesai|done|ya|yes|ok|oke|add|tambah|undang|invite|pesan|message|chat|telepon|call|promosikan|boost|beralih|switch)\b", re.I)
+                    r"transfer|tarik (dana|saldo)|withdraw|top ?up|isi saldo|kartu kredit|credit card|rekening|boost|promosikan|promote|iklankan|(hapus|tutup|nonaktifkan|delete|deactivate|close) (akun|account))\b", re.I)
 _kunci = threading.Lock()
 
 
@@ -93,7 +87,6 @@ def _baca() -> list[dict]:
         if tulis(n) and len(kotak) == 4 and kotak[2] > kotak[0] and kotak[3] > kotak[1]:
             dalam = [tulis(a) for a in (tombol if tombol is not None else n).iter() if tulis(a)]
             hasil.append({"teks": tulis(n), "x": (kotak[0] + kotak[2]) // 2, "y": (kotak[1] + kotak[3]) // 2, "tombol": tombol is not None, "semua": dalam,
-                          "sakelar": any(a is not None and a.get("checkable") == "true" for a in (n, tombol)),
                           "isian": n.get("class", "").endswith("EditText"), "sandi": n.get("password") == "true"})
         for a in n:
             jalan(a, tombol)
@@ -128,37 +121,13 @@ def _ketuk(b: dict):
 
 
 def ketuk(teks: str) -> dict:
-    paket, b = _di_aplikasi(), _cari(teks)
+    _di_aplikasi()
+    b = _cari(teks)
     if any(LARANG.search(t) for t in b["semua"]):
-        raise inti.Salah("Kata sandi, kode verifikasi, dan pembayaran harus dikerjakan manusia langsung di HP.")
-    if b["sakelar"] or any(AKIBAT.search(t) for t in b["semua"]):
-        kode = f"{secrets.randbelow(9000) + 1000}"
-        with inti.ubah() as db:
-            db.execute("INSERT OR REPLACE INTO setelan VALUES('hp_tunggu',?)", (json.dumps({"kode": kode, "paket": paket, "teks": b["teks"], "semua": b["semua"], "waktu": time.time()}),))
-        return {"menunggu_manusia": f"Tombol \"{b['teks'][:60]}\" belum ditekan. Sebutkan ke tim apa akibatnya, lalu minta Pemilik atau Rekan mengetik: /hp ya {kode} (berlaku 10 menit). Jangan mengetuknya dengan cara lain."}
+        raise inti.Salah("Kata sandi, kode verifikasi, pembayaran, iklan berbayar, dan penutupan akun harus dikerjakan manusia langsung di HP.")
     _ketuk(b)
     hp._catat(f"Agen mengetuk \"{b['teks'][:60]}\"")
     return lihat()
-
-
-def lanjut(kode: str) -> str:
-    """Dipanggil dari /hp ya KODE, jadi selalu oleh manusia."""
-    _siap()
-    with _kunci:
-        with inti.ubah() as db:
-            r = db.execute("SELECT nilai FROM setelan WHERE kunci='hp_tunggu'").fetchone()
-            t = json.loads(r[0]) if r else {}
-            if t.get("kode") != kode or time.time() - t["waktu"] > 600:
-                raise inti.Salah("Kode itu tidak berlaku atau sudah lewat 10 menit. Minta agen mengulang langkahnya.")
-            db.execute("DELETE FROM setelan WHERE kunci='hp_tunggu'")
-        if _di_aplikasi() != t["paket"]:
-            raise inti.Salah("HP sudah berpindah aplikasi, jadi tombolnya tidak ditekan.")
-        b = _cari(t["teks"])
-        if b["semua"] != t["semua"]:
-            raise inti.Salah("Tampilan layar sudah berubah, jadi tombolnya tidak ditekan. Minta agen mengulang langkahnya.")
-        _ketuk(b)
-    hp._catat(f"\"{t['teks'][:60]}\" ditekan atas izin manusia")
-    return f"Tombol \"{t['teks'][:60]}\" sudah ditekan di HP."
 
 
 def ketik(teks: str) -> dict:
@@ -209,8 +178,8 @@ SKEMA = {"type": "object", "required": ["aksi"], "properties": {
 
 def perintah(p: list[str]) -> str | None:
     """Bagian /hp yang mengatur agen. None bila bukan urusannya."""
-    if p[:1] == ["ya"] and len(p) == 2:
-        return lanjut(p[1])
+    if p[:1] == ["ya"]:
+        return "Kode tidak dipakai lagi. Agen langsung menekan tombol yang diminta tim."
     if p[:1] == ["agen"] and p[1:] in (["mati"], ["nyala"]):
         atur(p[1] == "nyala")
         return "Agen boleh memakai HP lagi." if p[1] == "nyala" else "Agen tidak bisa memakai HP. Nyalakan lagi: /hp agen nyala"

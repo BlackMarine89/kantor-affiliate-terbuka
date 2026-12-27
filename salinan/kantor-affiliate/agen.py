@@ -13,7 +13,7 @@ import urllib.request
 import uuid
 from datetime import datetime
 
-from . import harian, inti, masuk, posting, riset, shopee, video
+from . import harian, inti, masuk, posting, riset, shopee, shopee_hp, video
 
 log = logging.getLogger("kantor_affiliate")
 PENULIS = {"provider": "gemini", "model": "gemini-3.5-flash-lite"}
@@ -298,7 +298,9 @@ class Kantor:
         ide = ide[:5]
         teks = "\n\n".join(f"{i}. {u['nama']}\nCari: {u['kata_kunci']}\nAlasan: {u['alasan']}\nVideo: {u['ide_video']}" for i, u in enumerate(ide, 1))
         inti.simpan_usulan(d.get("kunci") or f"usul:{t:%F}", ide, f"🔎 Ide produk {t:%d/%m/%Y}\n\n{teks}\n\nIni ide, bukan data penjualan. Cari di Shopee atau TikTok Shop, "
-                           "lalu kirim link, harga, komisi, terjual, rating, dan faktanya di sini. Saya catat dan beri skor.")
+                           "lalu kirim link, harga, komisi, terjual, rating, dan faktanya di sini. Saya catat dan beri skor.\n\n"
+                           "Agen Riset juga memilih satu produk Shopee Affiliate dari ide ini lewat HP.")
+        shopee_hp.antrekan()
 
     def jadwal(self, d):
         t, nama = datetime.now(), d["nama"]
@@ -329,11 +331,16 @@ class Kantor:
         kerja = {"konten": self.buat_konten, "kartu_produk": self.kartu_produk, "kartu_konten": self.kartu_konten,
                  "usul": self.usul, "klip": lambda d: video.tulis(d["klip"], self._tanya), "cek_klip": lambda d: video.periksa(d["klip"], self._lihat), "kirim_klip": self.kirim_klip,
                  "harian_tulis": lambda d: harian.tulis(d["harian"], self._tanya, sys.modules[__name__]), "harian_video": lambda d: harian.bikin(d["harian"], [k for k in (self.kunci("GEMINI_API_KEY"), self.kunci("GEMINI_API_KEY_2")) if k]),
-                 "harian_kartu": self.kartu_harian, "harian_paket": self.paket_harian, "posting": lambda d: posting.kerjakan(d, self.kirim), "paket": self.paket, "mingguan": self.mingguan, "jadwal": self.jadwal, "lapor": lambda d: self.kirim(d.get("topik", "laporan"), d["teks"])}[j["jenis"]]
+                 "harian_kartu": self.kartu_harian, "harian_paket": self.paket_harian, "posting": lambda d: posting.kerjakan(d, self.kirim), "pilih_produk": lambda d: shopee_hp.pilih(d, self._tanya, self.kirim), "paket": self.paket, "mingguan": self.mingguan, "jadwal": self.jadwal, "lapor": lambda d: self.kirim(d.get("topik", "laporan"), d["teks"])}[j["jenis"]]
         try:
             kerja(json.loads(j["data"]))
         except Ragu as e:
             inti.tutup_pekerjaan(j["id"], "perlu_dicek", str(e))
+        except posting.Sibuk as e:  # tidak dihitung gagal; dicoba lagi sampai HP dilepas
+            inti.tutup_pekerjaan(j["id"], "antri", str(e), tunda=120)
+            with inti.ubah() as db:
+                db.execute("UPDATE pekerjaan SET coba=0 WHERE id=?", (j["id"],))
+                inti.antre(db, f"sibuk:{j['id']}", "lapor", {"topik": "sosmed", "teks": "⏳ HP sedang dipakai orang, jadi pekerjaan otomatis menunggu. Dilanjutkan sendiri setelah HP tidak disentuh 90 detik."})
         except Exception as e:
             log.warning("pekerjaan %s gagal: %s", j["kunci"], type(e).__name__, exc_info=True)  # jejaknya dipakai perbaikan.py
             if j["coba"] + 1 < 3:

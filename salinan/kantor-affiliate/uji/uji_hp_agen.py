@@ -27,29 +27,17 @@ class Uji(unittest.TestCase):
         self.assertIn("layar", a.pakai({"aksi": "ketuk", "isi": "profil"}))
         self.assertEqual(self.kirim, ["input tap 50 50"])
 
-    def test_tombol_berakibat_menunggu_manusia(self):
-        for t in ("Posting", "Bagikan", "Share", "Kirim", "Hapus", "Ikuti", "Follow", "Minta tinjauan", "Log out", "Save"):
-            self.layar = n("", True, n(t))
-            self.assertIn("menunggu_manusia", a.pakai({"aksi": "ketuk", "isi": t}), t)
-        self.layar = n("Lanjut", True, n("Hapus akun"))
-        self.assertIn("menunggu_manusia", a.pakai({"aksi": "ketuk", "isi": "Lanjut"}))
-        self.layar = n("Akun privat", True, checkable="true")
-        self.assertIn("menunggu_manusia", a.pakai({"aksi": "ketuk", "isi": "Akun privat"}))
-        self.assertEqual(self.kirim, [])
+    def test_tombol_langsung_ditekan_tanpa_kode(self):
+        for t in ("Posting", "Share", "Kirim", "Ikuti", "Save", "Hapus"):
+            self.layar, self.kirim = n("", True, n(t)), []
+            self.assertIn("layar", a.pakai({"aksi": "ketuk", "isi": t}), t); self.assertEqual(self.kirim, ["input tap 50 50"])
+        self.assertIn("tidak dipakai lagi", a.perintah(["ya", "1234"])); self.assertEqual(len(self.kirim), 1)
 
-    def test_kode_sekali_pakai(self):
-        self.layar = n("Posting", True)
-        kode = a.pakai({"aksi": "ketuk", "isi": "Posting"})["menunggu_manusia"].split("/hp ya ")[1][:4]
-        with self.assertRaises(inti.Salah): a.perintah(["ya", "0000"])
-        self.assertIn("ditekan", a.perintah(["ya", kode])); self.assertEqual(len(self.kirim), 1)
-        with self.assertRaises(inti.Salah): a.perintah(["ya", kode])
-        self.assertEqual(len(self.kirim), 1)
-
-    def test_kode_batal_bila_layar_berubah(self):
-        self.layar = n("Kirim", True, n("ke A"))
-        kode = a.pakai({"aksi": "ketuk", "isi": "Kirim"})["menunggu_manusia"].split("/hp ya ")[1][:4]
-        self.layar = n("Kirim", True, n("ke B"))
-        with self.assertRaisesRegex(inti.Salah, "berubah"): a.lanjut(kode)
+    def test_iklan_dan_tutup_akun_ditolak(self):
+        self.kirim = []
+        for luar, dalam in (("Boost reel", ""), ("Promosikan postingan", ""), ("Lanjut", "Hapus akun"), ("Delete account", "")):
+            self.layar = n(luar, True, n(dalam) if dalam else "")
+            with self.assertRaises(inti.Salah): a.pakai({"aksi": "ketuk", "isi": luar})
         self.assertEqual(self.kirim, [])
 
     def test_sandi_dan_bayar_ditolak(self):

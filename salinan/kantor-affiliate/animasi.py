@@ -281,7 +281,7 @@ def rekam(data: dict, suara: Path, keluar: Path):
         baru.unlink(missing_ok=True)
 
 
-def buat(adegan: list[dict], kaki: str, keluar: Path, kunci: list[str]) -> float:
+def buat(adegan: list[dict], kaki: str, keluar: Path, kunci: list[str], foto: bytes = b"") -> float:
     """-> lama video dalam detik. Suara yang salah dibaca dibuat ulang sekali."""
     narasi = [a["narasi"] for a in adegan]
     with tempfile.TemporaryDirectory(prefix="kantor-suara-") as t:
@@ -296,5 +296,5 @@ def buat(adegan: list[dict], kaki: str, keluar: Path, kunci: list[str]) -> float
             except RuntimeError:
                 if ulang:
                     raise
-        rekam({"adegan": isi, "teks": teks, "akhir": akhir, "kaki": kaki}, kerja / "suara.wav", keluar)
+        rekam({"adegan": isi, "teks": teks, "akhir": akhir, "kaki": kaki, "foto": "data:image/jpeg;base64," + base64.b64encode(foto).decode() if foto else ""}, kerja / "suara.wav", keluar)
     return akhir

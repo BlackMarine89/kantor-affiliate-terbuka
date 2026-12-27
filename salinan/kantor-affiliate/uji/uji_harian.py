@@ -19,7 +19,7 @@ class Uji(unittest.TestCase):
         self.k = agen.Kantor(types.SimpleNamespace(llm=self.llm), {"GEMINI_API_KEY": "x"}.get, {}.get)
         self.k.kirim = lambda t, x: self.kirim.append((t, x)); self.k.kirim_video = lambda t, f, x: self.kirim.append((t + "+video", x))
         self.riset = mock.patch.object(R, "tanya", return_value=(json.dumps(FAKTA), BUKTI)).start()
-        self.buat = mock.patch.object(A, "buat", side_effect=lambda ad, kaki, f, kunci: (f.write_bytes(b"v"), 45.0)[1]).start(); self.addCleanup(mock.patch.stopall)
+        self.buat = mock.patch.object(A, "buat", side_effect=lambda ad, kaki, f, kunci, foto=b"": (f.write_bytes(b"v"), 45.0)[1]).start(); self.addCleanup(mock.patch.stopall)
     def tearDown(self): self.t.cleanup()
     def orang(self, c, raw, uid="1"):
         f = {"harian": kantor._perintah(H.perintah), "tayang": kantor._perintah(kantor._tayang)}.get(c) or kantor._putus(c)
@@ -88,6 +88,11 @@ class Uji(unittest.TestCase):
     def test_masukan(self):
         for r in ("resep", "cerita tentang naga", "ilmu " + "x" * 201): self.assertNotIn("mulai", self.orang("harian", r))
         self.assertIn("tidak dikenali", self.orang("harian", "ilmu", "")); self.assertIn("tidak ditemukan", self.orang("setuju", "C9")); self.orang("harian", "ilmu"); self.assertIn("sedang dibuat", self.orang("harian", "cara"))
+    def test_foto_produk(self):
+        asal = [info(tata=t) for t in ("satu", "satu", "daftar", "dekat", "tutup")]; ad = H.pasang_foto(asal)
+        self.assertEqual([a["benda"] == ["foto_produk"] for a in ad], [False, True, False, True, True]); self.assertEqual([a["tata"] for a in ad], ["satu", "satu", "daftar", "satu", "tutup"])
+        self.assertNotIn("foto_produk", str(asal)); h = {"jenis": "produk", "produk_id": 7}; self.assertIn("bukan gambar produk asli", H.kaki(h)); self.assertEqual(H.foto(h), b"")
+        inti.foto_produk(7).write_bytes(b"j"); self.assertEqual(H.foto(h), b"j"); self.assertIn("Foto produk dari Shopee", H.kaki(h)); self.assertEqual(H.foto(h | {"jenis": "ilmu"}), b"")
     def test_rapikan(self):
         ad, m = H.rapikan({"adegan": [info(tata="banding", benda=["naga"]), info(tata="angka", teks=["banyak"]), info(tata="tutup")] + [info()] * 5}, "ilmu")
         self.assertEqual([a["tata"] for a in ad[:3]], ["satu"] * 3); self.assertEqual(ad[0]["benda"], ["tanya"]); self.assertEqual(m, [])
