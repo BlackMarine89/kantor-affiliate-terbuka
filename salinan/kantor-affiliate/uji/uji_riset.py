@@ -44,18 +44,26 @@ class Uji(unittest.TestCase):
         def kirim(isi, h={"X-Kantor": "1"}, tuan=None):
             c = http.client.HTTPConnection("127.0.0.1", srv.server_port, timeout=10); c.request("POST", "/putuskan", isi if isinstance(isi, str) else json.dumps(isi), {"Host": tuan or f"127.0.0.1:{srv.server_port}"} | h); x = c.getresponse(); return x.status, x.read().decode()
         status = lambda i: dasbor.harian.ambil(i)["status"]
-        siapa = lambda login: mock.patch.object(dasbor, "jalankan", return_value=json.dumps({"UserProfile": {"LoginName": login}}) if login else "")
+        siapa = lambda login: mock.patch.object(dasbor, "jalankan", return_value=json.dumps({"Node": {"StableID": "x"}, "UserProfile": {"LoginName": login}}) if login else "")
         try:
             h = dasbor.hidup(); self.assertIn('data-putus="setuju" data-kode="C911"', h); self.assertNotIn('data-putus="setuju" data-kode="C913"', h); self.assertIn('data-putus="revisi" data-kode="C913"', h)
             setuju = {"kode": "C911", "putusan": "setuju"}
-            self.assertIn("tidak terdaftar", kirim(setuju)[1])  # belum ada daftar: semua ditolak
+            self.assertIn("belum terdaftar", kirim(setuju)[1])  # belum ada daftar: semua ditolak
             daftar.write_text(json.dumps({"akun": {"satu@x.id": {"id": "1", "nama": "Satu"}}, "mac_ini": {"id": "2", "nama": "Dua"}}))
             self.assertEqual(kirim(setuju, {})[0], 403); self.assertEqual(kirim(setuju, tuan="jahat.id")[0], 403)
             for x in ("", "[]", {"kode": "C911"}, {"kode": "X1", "putusan": "setuju"}, {"kode": "C911; DROP", "putusan": "setuju"}, {"kode": "C911", "putusan": "tayang"}, {"kode": 5, "putusan": "setuju"}): kirim(x)
             self.assertIn("perlu diubah", kirim({"kode": "C911", "putusan": "revisi"})[1]); self.assertEqual(status(911), "menunggu")
             for login in ("hp@x.id", ""):  # HP kantor, server, atau Tailscale mati
-                with siapa(login), self.assertRaisesRegex(inti.Salah, "tidak terdaftar"): dasbor.putuskan(json.dumps(setuju), "100.1.1.9", "100.1.1.1")
+                with siapa(login), self.assertRaisesRegex(inti.Salah, "belum terdaftar"): dasbor.putuskan(json.dumps(setuju), "100.1.1.9", "100.1.1.1")
             self.assertEqual(status(911), "menunggu")
+            with siapa("hp@x.id"), mock.patch.object(dasbor.hp, "kendali") as g:
+                c = lambda: dasbor.pemutus("100.1.1.9", "100.1.1.1")
+                with self.assertRaises(inti.Salah): c()
+                self.assertEqual(kirim("{}", {}, None)[0], 403); g.assert_not_called()
+            w = json.dumps({"Node": {"StableID": "n1"}, "UserProfile": {"LoginName": "hp@x.id"}})
+            daftar.write_text(json.dumps(json.loads(daftar.read_text()) | {"perangkat": {"n1": {"id": "3", "nama": "Tiga"}}}))
+            with mock.patch.object(dasbor, "jalankan", return_value=w): self.assertEqual(dasbor.pemutus("100.1.1.9", "100.1.1.1"), ("3", "Tiga"))
+            with mock.patch.object(dasbor, "jalankan", return_value=w.replace("n1", "n2")), self.assertRaises(inti.Salah): dasbor.pemutus("100.1.1.9", "100.1.1.1")
             with siapa("Satu@X.id"): self.assertEqual(dasbor.pemutus("100.1.1.2", "100.1.1.1"), ("1", "Satu"))
             self.assertEqual(dasbor.pemutus("100.1.1.1", "100.1.1.1"), ("2", "Dua"))
             self.assertIn("disetujui oleh Dua", kirim(setuju)[1]); self.assertEqual(status(911), "disetujui"); self.assertIn("tidak sedang menunggu", kirim(setuju)[1])

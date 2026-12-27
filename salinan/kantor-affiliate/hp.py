@@ -1,20 +1,23 @@
 """Jembatan HP Samsung ke kantor affiliate, lewat Wi-Fi debugging.
 
 Batasnya disengaja: hanya membaca status, membuka link produk, dan menampilkan caption yang sudah disetujui.
-Bagian ini tidak mengetuk layar dan tidak memposting; agen memakai HP lewat hp_agen.py. Layar bisa dilihat di dashboard atas izin Rekan (26 Desember 2026), hanya saat diminta;
-gambarnya tidak disimpan. `/hp layar mati` di Telegram menutupnya.
+Agen memakai HP lewat hp_agen.py. Layar bisa dilihat di dashboard atas izin Rekan (26 Desember 2026), hanya saat diminta; gambarnya tidak disimpan.
+Sejak 27 Desember 2026 layar itu juga bisa dikendalikan orang dari dashboard (kendali), hanya dari perangkat yang terdaftar. `/hp layar mati` di Telegram menutupnya.
 Cara meneruskan lewat Wi-Fi berasal dari ~/hp-samsung-wifi.command: router tidak meneruskan LAN ke HP.
 """
 from __future__ import annotations
 
+import fcntl
 import json
 import re
 import shlex
 import socket
+import struct
 import subprocess
 import sys
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 if __package__:
@@ -32,6 +35,28 @@ APLIKASI = {"shopee": "com.shopee.id", "tiktok": "com.ss.android.ugc.trill"}
 def sentuh() -> Path:
     """Waktu berkas ini = kapan kantor terakhir menyentuh layar, untuk membedakannya dari sentuhan orang. Dipakai bersama semua proses."""
     return inti.rumah() / "hp-sentuh"
+
+
+@contextmanager
+def giliran(tunggu: float = 5):
+    """Satu pemakai HP pada satu waktu, juga antarproses (bot dan dashboard). Lepas sendiri bila prosesnya mati."""
+    with open(inti.rumah() / "hp-giliran", "w") as f:
+        habis = time.time() + tunggu
+        while True:
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if time.time() >= habis:
+                    raise inti.Salah("HP sedang dipakai kantor, misalnya untuk memposting. Tunggu sampai selesai.") from None
+                time.sleep(0.2)
+        yield
+
+
+def dikendalikan(detik: float) -> bool:
+    """Ada orang yang mengendalikan HP lewat dashboard dalam sekian detik terakhir."""
+    f = inti.rumah() / "hp-orang"
+    return f.exists() and time.time() - f.stat().st_mtime < detik
 
 
 def adb(*a, t=12) -> str:
@@ -106,10 +131,10 @@ def tampilkan_caption(id_: int) -> str:
     return f"Caption K{id_} muncul di menu bagikan HP. Pilih Salin, lalu tempel saat memposting."
 
 
-# ---------- Layar, hanya dilihat ----------
+# ---------- Layar: dilihat dan dikendalikan orang dari dashboard ----------
 
 FFMPEG = "/opt/homebrew/bin/ffmpeg"
-_kunci_layar, _layar = threading.Lock(), {"waktu": 0.0, "isi": b"", "catat": 0.0}
+_kunci_layar, _layar = threading.Lock(), {"waktu": 0.0, "isi": b"", "catat": 0.0, "ukuran": (0, 0), "kendali": 0.0}
 
 
 def layar_boleh() -> bool:
@@ -154,8 +179,57 @@ def layar() -> bytes:
         if time.time() - _layar["catat"] > 600:
             _catat("Layar dilihat dari dashboard")
             _layar["catat"] = time.time()
-        _layar.update(waktu=time.time(), isi=isi)
+        _layar.update(waktu=time.time(), isi=isi, ukuran=struct.unpack(">II", png[16:24]))
         return isi
+
+
+TOMBOL = {"kembali": "KEYCODE_BACK", "beranda": "KEYCODE_HOME", "aplikasi": "KEYCODE_APP_SWITCH", "bangun": "KEYCODE_WAKEUP", "hapus": "KEYCODE_DEL", "enter": "KEYCODE_ENTER"}
+
+
+def kendali(d: dict, nama: str) -> str:
+    """Satu sentuhan orang dari dashboard. Letak dikirim sebagai pecahan 0-1 dari gambar yang sedang dilihat. Teks yang diketik tidak dicatat."""
+    if not layar_boleh():
+        raise inti.Salah("Tampilan layar dimatikan lewat Telegram. Nyalakan lagi: /hp layar nyala")
+    if not status()["tersambung"]:
+        raise inti.Salah("HP tidak tersambung.")
+    aksi = d.get("aksi")
+
+    def titik(*n):
+        if time.time() - _layar["waktu"] > 20:
+            raise inti.Salah("Gambar layar belum terbaru. Tunggu gambarnya tampil, lalu ulangi.")
+        v = [d.get(x) for x in n]
+        if any(isinstance(x, bool) or not isinstance(x, (int, float)) or not 0 <= x <= 1 for x in v):
+            raise inti.Salah("Letak sentuhan tidak dikenali.")
+        return [min(int(x * _layar["ukuran"][i % 2]), _layar["ukuran"][i % 2] - 1) for i, x in enumerate(v)]
+    if aksi == "ketuk":
+        p = "input tap {} {}".format(*titik("x", "y"))
+    elif aksi == "geser":
+        ms = d.get("ms")
+        ms = max(80, min(int(ms), 3000)) if isinstance(ms, (int, float)) and ms == ms and abs(ms) < 1e6 else 300
+        p = "input swipe {} {} {} {} {}".format(*titik("x", "y", "x2", "y2"), ms)
+    elif aksi == "tombol" and isinstance(d.get("isi"), str) and d["isi"] in TOMBOL:
+        p = "input keyevent " + TOMBOL[d["isi"]]
+    elif aksi == "ketik":
+        teks = d.get("isi")
+        if not isinstance(teks, str) or not re.fullmatch(r"[ -~]{1,300}", teks):
+            raise inti.Salah("Teks paling banyak 300 huruf biasa dalam satu baris, tanpa emoji.")
+        p = "input text " + shlex.quote(teks.replace("%s", "% s").replace(" ", "%s"))
+    else:
+        raise inti.Salah("Aksi tidak dikenali.")
+    with giliran(1):
+        (inti.rumah() / "hp-orang").touch()
+        # Tidak lewat adb() di atas: sentuhan ini milik orang, jadi agen harus menunggu, bukan menganggapnya miliknya.
+        try:
+            r = subprocess.run([ADB, "-s", ALAT, "shell", p], capture_output=True, text=True, timeout=12)
+        except (subprocess.TimeoutExpired, OSError):
+            raise inti.Salah("HP terlalu lama menjawab. Lihat layarnya dulu sebelum mengulang.") from None
+        if r.returncode:
+            raise inti.Salah("HP tidak menerima sentuhan itu.")
+    _layar["waktu"] = min(_layar["waktu"], time.time() - 0.5)  # gambar berikutnya diambil baru
+    if time.time() - _layar["kendali"] > 600:
+        _catat(f"Layar dikendalikan {nama} dari dashboard")
+        _layar["kendali"] = time.time()
+    return ""
 
 
 # ---------- Layanan ----------

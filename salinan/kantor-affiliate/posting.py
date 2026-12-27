@@ -139,7 +139,20 @@ def dipakai_orang() -> bool:
     m = re.search(r"\blastUserActivityTime=\d+ \((\d+) ms ago\)", _sh("dumpsys power | grep ' lastUserActivityTime='"))
     lalu = int(m[1]) / 1000 if m else 1e9
     f = hp.sentuh()
-    return lalu < DIAM and time.time() - lalu > (f.stat().st_mtime if f.exists() else 0) + 3
+    return hp.dikendalikan(DIAM) or lalu < DIAM and time.time() - lalu > (f.stat().st_mtime if f.exists() else 0) + 3
+
+
+@contextmanager
+def _giliran():
+    g = hp.giliran()
+    try:
+        g.__enter__()
+    except inti.Salah:
+        raise Sibuk("HP sedang dipakai orang") from None
+    try:
+        yield
+    finally:
+        g.__exit__(None, None, None)
 
 
 @contextmanager
@@ -148,14 +161,15 @@ def pakai_hp():
     with hp_agen._kunci:
         if not hp.status()["tersambung"]:
             raise Gagal("HP tidak tersambung")
-        if dipakai_orang():
-            raise Sibuk("HP sedang dipakai orang")
-        if "isKeyguardShowing=true" in _sh("input keyevent KEYCODE_WAKEUP; dumpsys window | grep -o 'isKeyguardShowing=[a-z]*'"):
-            raise Gagal("layar HP terkunci")
-        try:
-            yield
-        finally:
-            _sh("input keyevent KEYCODE_HOME")
+        with _giliran():
+            if dipakai_orang():
+                raise Sibuk("HP sedang dipakai orang")
+            if "isKeyguardShowing=true" in _sh("input keyevent KEYCODE_WAKEUP; dumpsys window | grep -o 'isKeyguardShowing=[a-z]*'"):
+                raise Gagal("layar HP terkunci")
+            try:
+                yield
+            finally:
+                _sh("input keyevent KEYCODE_HOME")
 
 
 def _sh(p: str, t=25) -> str:

@@ -53,7 +53,7 @@ nav{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0}nav a{display:flex;align-i
 .w{overflow-x:auto;overflow-wrap:normal}td:last-child,th{white-space:nowrap}td{min-width:64px}label input{width:100%}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:8px 14px 8px 0;border-bottom:1px solid var(--g);vertical-align:top}tr:last-child td{border-bottom:0}th{color:var(--r);font-weight:600}
 details{border-top:1px solid var(--g);padding:10px 0}details:first-of-type{border-top:0}summary{cursor:pointer}details h3:first-of-type{margin-top:12px}select,input,form button{font:inherit;color:inherit;padding:8px 12px;border:1px solid var(--g);border-radius:10px;background:var(--b);max-width:100%}form button{background:var(--h);color:#f6f0e2;font-weight:600;cursor:pointer}label{display:inline-block;margin:10px 14px 0 0}
 .hpk{display:grid;grid-template-columns:auto 1fr;gap:28px;align-items:center}.hpk svg{width:132px;height:auto;display:block}.hpk dl{display:grid;grid-template-columns:auto 1fr;gap:8px 20px;margin:0}.hpk dt{color:var(--r)}.hpk dd{margin:0}
-#gambarlayar{display:block;height:min(74vh,760px);width:auto;max-width:100%;object-fit:contain;margin:14px auto 0;border:6px solid #1f2b26;border-radius:22px;background:#1f2b26}#gambarlayar[hidden]{display:none}
+#gambarlayar{display:block;height:min(74vh,760px);width:auto;max-width:100%;object-fit:contain;margin:14px auto 0;border:6px solid #1f2b26;border-radius:22px;background:#1f2b26}#gambarlayar[hidden]{display:none}#gambarlayar{cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}#kendali{max-width:620px;margin:14px auto 0}#kendali .putus{justify-content:center}
 .baris{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:8px}.baris input{flex:1;min-width:min(100%,260px);min-height:44px}.baris button{min-height:44px}.saran{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 14px}form .saran button{background:var(--n);color:var(--t);font-weight:400;font-size:13px;border:1px solid var(--g);border-radius:99px;padding:5px 12px;margin:0}.kedua{font:inherit;font-weight:600;color:inherit;background:var(--k);border:1px solid var(--r);border-radius:10px;padding:0 14px;cursor:pointer}.lap{max-width:75ch;margin-top:8px}
 #obrolan{display:flex;flex-direction:column;gap:10px;height:min(56vh,560px);overflow-y:auto;padding:4px 2px 14px}.g{max-width:min(80%,720px);padding:10px 14px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--n);align-self:flex-start}.g.orang{align-self:flex-end;background:var(--h);color:#f6f0e2}.g.gagal{color:var(--m)}.g time{display:block;font-size:12px;opacity:.75;margin-top:4px}
 #tulis{display:flex;gap:10px;align-items:flex-end;border-top:1px solid var(--g);padding-top:14px}#tulis textarea{flex:1;font:inherit;color:inherit;background:var(--b);border:1px solid var(--g);border-radius:12px;padding:10px 12px;resize:vertical;min-height:48px;max-height:200px}#tulis button{min-height:48px;padding:0 20px}button:disabled{opacity:.55;cursor:default}.tb{background:none;border:0;color:var(--o);font:inherit;font-weight:600;font-size:13px;cursor:pointer;padding:6px 0}
@@ -76,11 +76,20 @@ F.addEventListener('submit',async e=>{e.preventDefault();if(F.k.disabled||!W.val
 W.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();F.requestSubmit()}});
 document.getElementById('baru').onclick=async()=>{if(!confirm('Hapus percakapan ini untuk semua orang?'))return;await kirimkan('/chat/baru','-');cap='';chat()};
 const V=document.getElementById('gambarlayar'),K=document.getElementById('ketlayar'),T=document.getElementById('lihat');let putar=0;
-function henti(p){putar++;V.hidden=true;V.removeAttribute('src');T.textContent='Tampilkan layar';T.setAttribute('aria-pressed','false');K.textContent=p||'Layar tidak ditampilkan.'}
-async function mulai(){const n=++putar,habis=Date.now()+600000;T.textContent='Hentikan';T.setAttribute('aria-pressed','true');K.textContent='Mengambil layar...';
+const D=document.getElementById('kendali'),U=document.getElementById('ketikhp'),I=document.getElementById('hasilhp');let segera=()=>{};
+function henti(p){putar++;D.hidden=true;V.hidden=true;V.removeAttribute('src');T.textContent='Tampilkan layar';T.setAttribute('aria-pressed','false');K.textContent=p||'Layar tidak ditampilkan.'}
+async function mulai(){const n=++putar,habis=Date.now()+600000;T.textContent='Hentikan';T.setAttribute('aria-pressed','true');K.textContent='Mengambil layar...';D.hidden=false;I.textContent='';
 while(n===putar){if(document.body.dataset.t!=='hp')return henti();if(Date.now()>habis)return henti('Dihentikan setelah 10 menit. Tekan Tampilkan layar untuk melanjutkan.');
-if(!document.hidden)try{const r=await fetch('/layar',{headers:{'X-Kantor':'1'}});if(n!==putar)return;if(r.ok){const u=URL.createObjectURL(await r.blob());if(n!==putar)return URL.revokeObjectURL(u);V.onload=()=>URL.revokeObjectURL(u);V.src=u;V.hidden=false;K.textContent='Tampil langsung. Hanya bisa dilihat.'}else{V.hidden=true;K.textContent=await r.text();await new Promise(s=>setTimeout(s,2500))}}catch{V.hidden=true;K.textContent='Terputus dari dashboard, mencoba lagi';await new Promise(s=>setTimeout(s,2500))}
-await new Promise(s=>setTimeout(s,600))}}
+if(!document.hidden)try{const r=await fetch('/layar',{headers:{'X-Kantor':'1'}});if(n!==putar)return;if(r.ok){const u=URL.createObjectURL(await r.blob());if(n!==putar)return URL.revokeObjectURL(u);V.onload=()=>URL.revokeObjectURL(u);V.src=u;V.hidden=false;K.textContent='Tampil langsung. Ketuk atau geser gambarnya; tekan lama untuk menahan.'}else{V.hidden=true;K.textContent=await r.text();await new Promise(s=>setTimeout(s,2500))}}catch{V.hidden=true;K.textContent='Terputus dari dashboard, mencoba lagi';await new Promise(s=>setTimeout(s,2500))}
+await new Promise(s=>{segera=s;setTimeout(s,600)})}}
+let antre=Promise.resolve();
+function hpkirim(d){antre=antre.then(async()=>{try{const r=await fetch('/hp',{method:'POST',headers:{'X-Kantor':'1'},body:JSON.stringify(d)});I.textContent=await r.text()}catch{I.textContent='Belum pasti terkirim. Lihat layarnya dulu sebelum mengulang.'}segera()});return antre}
+let sentuh=null;const letak=e=>{const r=V.getBoundingClientRect(),b=V.clientLeft,j=v=>Math.min(1,Math.max(0,v));return[j((e.clientX-r.left-b)/V.clientWidth),j((e.clientY-r.top-b)/V.clientHeight)]};
+V.addEventListener('pointerdown',e=>{if(e.button)return;e.preventDefault();V.setPointerCapture(e.pointerId);sentuh={t:Date.now(),x:e.clientX,y:e.clientY,p:letak(e)}});
+V.addEventListener('pointercancel',()=>sentuh=null);V.addEventListener('contextmenu',e=>e.preventDefault());
+V.addEventListener('pointerup',e=>{if(!sentuh)return;const s=sentuh,ms=Date.now()-s.t,q=letak(e);sentuh=null;const jauh=Math.hypot(e.clientX-s.x,e.clientY-s.y)>10;hpkirim(jauh||ms>500?{aksi:'geser',x:s.p[0],y:s.p[1],x2:jauh?q[0]:s.p[0],y2:jauh?q[1]:s.p[1],ms}:{aksi:'ketuk',x:s.p[0],y:s.p[1]})});
+D.addEventListener('click',e=>{const b=e.target.closest('[data-hp]');if(b)hpkirim({aksi:'tombol',isi:b.dataset.hp})});
+U.addEventListener('submit',async e=>{e.preventDefault();if(!U.v.value)return;await hpkirim({aksi:'ketik',isi:U.v.value});if(!I.textContent)U.v.value=''});
 T.onclick=()=>T.getAttribute('aria-pressed')==='true'?henti():mulai();
 const N=document.getElementById('riset'),J=document.getElementById('pesanriset');
 async function suruh(u,b,k){k.disabled=true;J.textContent='Mengirim...';try{const r=await fetch(u,{method:'POST',headers:{'X-Kantor':'1'},body:b});J.textContent=await r.text();await segar()}catch{J.textContent='Belum terkirim. Coba lagi.'}k.disabled=false}
@@ -118,7 +127,7 @@ TAILSCALE = "/Applications/Tailscale.app/Contents/MacOS/Tailscale"
 def pemutus(alamat: str, pintu: str) -> tuple[str, str]:
     """Orang di balik perangkat yang menekan tombol keputusan: (ID, nama). Alamat Tailscale tidak bisa dipalsukan.
 
-    Daftarnya di kantor/penyetuju.json: {"akun": {"login tailscale": {"id": "", "nama": ""}}, "mac_ini": {"id": "", "nama": ""}}.
+    Daftarnya di kantor/penyetuju.json: {"akun": {"login tailscale": {"id": "", "nama": ""}}, "perangkat": {"ID perangkat tailscale": {"id": "", "nama": ""}}, "mac_ini": {"id": "", "nama": ""}}.
     HP kantor dan server memakai akun Tailscale yang sengaja tidak didaftarkan, karena HP itu dikendalikan agen.
     """
     try:
@@ -126,10 +135,11 @@ def pemutus(alamat: str, pintu: str) -> tuple[str, str]:
         if alamat in ("127.0.0.1", pintu):
             o = d["mac_ini"]
         else:
-            o = d["akun"][json.loads(jalankan(TAILSCALE, "whois", "--json", alamat))["UserProfile"]["LoginName"].lower()]
+            w = json.loads(jalankan(TAILSCALE, "whois", "--json", alamat))
+            o = d.get("perangkat", {}).get(w["Node"]["StableID"]) or d["akun"][w["UserProfile"]["LoginName"].lower()]
         return str(o["id"]), str(o["nama"])
     except (OSError, ValueError, KeyError, TypeError):
-        raise inti.Salah("Perangkat ini tidak terdaftar untuk memberi keputusan. Pakai perangkat Pemilik, Mac kantor, atau topik Persetujuan di Telegram.") from None
+        raise inti.Salah("Perangkat ini belum terdaftar. Pakai perangkat Pemilik atau Mac kantor. Untuk menyetujui, bisa juga lewat topik Persetujuan di Telegram.") from None
 
 
 def putuskan(isi: str, alamat: str, pintu: str) -> str:
@@ -457,7 +467,9 @@ def halaman() -> str:
 <nav aria-label="Bagian dashboard">{nav}</nav>
 <section class="k" data-p="riset"><div class="kh"><h2>Riset pasar dan marketing</h2></div><form id="riset"><label for="topik" class="r">Topik riset</label><div class="baris"><input id="topik" name="t" maxlength="200" placeholder="Misalnya: alat dapur murah yang ramai di TikTok Shop" required><button name="k">Riset sekarang</button></div>
 <p class="saran">{"".join(f'<button type="button" class="tag">{x}</button>' for x in SARAN)}</p></form><div class="baris"><button id="rencana" class="kedua">Buat rencana 7 hari</button><span class="r s">Memakai produk, konten, ide, dan riset terbaru kantor.</span></div><p id="pesanriset" role="status"></p></section>
-<section class="k" data-p="hp"><div class="kh"><h2>Layar HP</h2><button class="tb" id="lihat" aria-pressed="false">Tampilkan layar</button></div><p id="ketlayar" class="r" role="status">Layar diambil hanya selama ditampilkan. Hanya bisa dilihat, tidak bisa disentuh.</p><img id="gambarlayar" alt="Layar HP Samsung saat ini" hidden></section>
+<section class="k" data-p="hp"><div class="kh"><h2>Layar HP</h2><button class="tb" id="lihat" aria-pressed="false">Tampilkan layar</button></div><p id="ketlayar" class="r" role="status">Layar diambil hanya selama ditampilkan. Setelah tampil, layarnya bisa diketuk dan digeser seperti HP biasa.</p><img id="gambarlayar" alt="Layar HP Samsung saat ini" draggable="false" hidden>
+<div id="kendali" hidden><div class="putus"><button data-hp="kembali">Kembali</button><button data-hp="beranda">Beranda</button><button data-hp="aplikasi">Aplikasi terbuka</button><button data-hp="bangun">Nyalakan layar</button></div>
+<form id="ketikhp"><div class="baris"><input name="v" maxlength="300" aria-label="Teks untuk diketik di HP" placeholder="Ketuk kolom isian di layar HP, lalu tulis di sini" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button name="k">Ketik</button><button type="button" class="kedua" data-hp="hapus">Hapus huruf</button><button type="button" class="kedua" data-hp="enter">Enter</button></div></form><p id="hasilhp" class="gagal" role="status"></p></div></section>
 <section class="k" data-p="sosmed"><div class="kh"><h2>Buat video suasana</h2><span class="r s">Dibuat di Mac ini dengan LTX, cadangan WanGP. Morph diperiksa otomatis</span></div><form id="buatvideo"><label for="adegan" class="r">Adegan yang diinginkan</label><div class="baris"><input id="adegan" name="v" minlength="10" maxlength="400" placeholder="Misalnya: hujan sore di teras rumah, kopi mengepul di meja" required><button name="k">Buat video</button></div></form>
 <p class="r s">Klip sekitar 5 detik tanpa suara, untuk pembuka atau sisipan. AI tidak mengenal produk aslinya. Untuk video produk dengan foto asli, kirim /harian produk di Telegram. Nyalakan label konten AI saat memposting.</p><p id="pesanvideo" role="status"></p></section>
 <p id="hasilputus" role="status" hidden></p>
@@ -547,7 +559,7 @@ class Layanan(BaseHTTPRequestHandler):
         u = urlsplit(self.path)
         if not self.boleh():
             return
-        if self.headers.get("X-Kantor") != "1" or u.path not in ("/impor", "/chat", "/chat/baru", "/riset", "/rencana", "/video", "/putuskan"):
+        if self.headers.get("X-Kantor") != "1" or u.path not in ("/impor", "/chat", "/chat/baru", "/riset", "/rencana", "/video", "/putuskan", "/hp"):
             self.close_connection = True
             return self.balas(403, "Ditolak")
         try:
@@ -557,6 +569,13 @@ class Layanan(BaseHTTPRequestHandler):
                 raise inti.Salah("File kosong atau lebih dari 5 MB.")
             if u.path != "/impor":
                 isi = self.rfile.read(min(n, 20_000)).decode("utf-8", "replace")
+                if u.path == "/hp":
+                    nama = pemutus(self.client_address[0], self.connection.getsockname()[0])[1]
+                    try:
+                        d = json.loads(isi)
+                    except ValueError:
+                        d = None
+                    return self.balas(200, escape(hp.kendali(d if isinstance(d, dict) else {}, nama)))
                 if u.path == "/putuskan":
                     return self.balas(200, escape(putuskan(isi, self.client_address[0], self.connection.getsockname()[0])))
                 if u.path == "/video":

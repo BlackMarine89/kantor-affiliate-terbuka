@@ -17,7 +17,7 @@ class Uji(unittest.TestCase):
     def test_alur(self):
         self.assertEqual(c.terima(self.m("satu")), "tutup"); (inti.rumah() / "denyut-claude").touch(); m = self.m("dua", 2, reply_to_message={"text": "asal"}); self.assertEqual(c.terima(m), "baru"); self.assertEqual(c.terima(m), "")
         with mock.patch.object(c.time, "sleep"), mock.patch("builtins.print") as cetak: c.tunggu()
-        t = cetak.call_args[0][0]; self.assertIn("bukan persetujuan", t); b = [json.loads(x) for x in t.splitlines()[1:]]; self.assertEqual([(x["nomor"], x["teks"]) for x in b], [(1, "satu"), (2, "dua")]); self.assertEqual(b[1]["membalas"], "asal")
+        t = cetak.call_args[0][0]; self.assertIn("Tetap tanya Pemilik", t.splitlines()[0]); b = [json.loads(x) for x in t.splitlines()[1:]]; self.assertEqual([(x["nomor"], x["teks"]) for x in b], [(1, "satu"), (2, "dua")]); self.assertEqual(b[1]["membalas"], "asal")
         os.utime(inti.rumah() / "denyut-claude", (1, 1)); self.assertTrue(c.sesi_hidup())  # masih dikerjakan
         c.balas(2, "jawaban"); k = self.tg[-1][1]; self.assertEqual((k["chat_id"], k["message_thread_id"], k["reply_parameters"]["message_id"]), (-7, 90, 8 if self.n > 7 else 2)); self.assertFalse(c.sesi_hidup()); self.assertEqual(c.ambil(), [])
         with self.assertRaises(SystemExit): c.balas(99, "x")

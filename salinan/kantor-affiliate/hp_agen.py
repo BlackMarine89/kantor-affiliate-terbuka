@@ -147,25 +147,28 @@ def pakai(a: dict) -> dict:
     if not _kunci.acquire(timeout=45):
         raise inti.Salah("HP sedang dipakai langkah lain. Coba lagi sebentar.")
     try:
-        if aksi == "buka":
-            if isi.lower() not in APLIKASI:
-                raise inti.Salah(f"Aplikasi yang bisa dibuka: {', '.join(APLIKASI)}.")
-            _sh("input keyevent KEYCODE_WAKEUP; " + perintah_buka(APLIKASI[isi.lower()]))
-            time.sleep(4)
-            hp._catat(f"Agen membuka {isi.lower()}")
-            return lihat()
-        if aksi == "beranda":
-            _sh("input keyevent KEYCODE_HOME")
-            return {"hasil": "HP kembali ke layar utama."}
-        if aksi == "ketuk":
-            return ketuk(isi)
-        if aksi == "ketik":
-            return ketik(isi)
-        if aksi in ("kembali", "turun", "naik"):
-            _di_aplikasi()
-            _sh({"kembali": "input keyevent KEYCODE_BACK", "turun": "input swipe 540 1600 540 700 400", "naik": "input swipe 540 700 540 1600 400"}[aksi])
-            time.sleep(1.5)
-            return lihat()
+        if hp.dikendalikan(20):
+            raise inti.Salah("HP sedang dikendalikan orang lewat dashboard. Coba lagi setelah selesai.")
+        with hp.giliran():
+            if aksi == "buka":
+                if isi.lower() not in APLIKASI:
+                    raise inti.Salah(f"Aplikasi yang bisa dibuka: {', '.join(APLIKASI)}.")
+                _sh("input keyevent KEYCODE_WAKEUP; " + perintah_buka(APLIKASI[isi.lower()]))
+                time.sleep(4)
+                hp._catat(f"Agen membuka {isi.lower()}")
+                return lihat()
+            if aksi == "beranda":
+                _sh("input keyevent KEYCODE_HOME")
+                return {"hasil": "HP kembali ke layar utama."}
+            if aksi == "ketuk":
+                return ketuk(isi)
+            if aksi == "ketik":
+                return ketik(isi)
+            if aksi in ("kembali", "turun", "naik"):
+                _di_aplikasi()
+                _sh({"kembali": "input keyevent KEYCODE_BACK", "turun": "input swipe 540 1600 540 700 400", "naik": "input swipe 540 700 540 1600 400"}[aksi])
+                time.sleep(1.5)
+                return lihat()
     finally:
         _kunci.release()
     raise inti.Salah("Aksi: buka, ketuk, ketik, turun, naik, kembali, beranda.")
