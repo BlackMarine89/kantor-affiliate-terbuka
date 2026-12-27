@@ -6,3 +6,5 @@ provides_tools:
   - produk_ajukan
   - papan_lihat
   - kinerja_lihat
+  - hp_lihat
+  - hp_pakai

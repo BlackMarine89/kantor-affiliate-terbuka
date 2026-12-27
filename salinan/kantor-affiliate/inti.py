@@ -49,6 +49,11 @@ CREATE TABLE IF NOT EXISTS klip(
   id INTEGER PRIMARY KEY, konten_id INTEGER REFERENCES konten(id), arahan TEXT NOT NULL DEFAULT '', judul TEXT NOT NULL DEFAULT '',
   adegan TEXT NOT NULL DEFAULT '', prompt TEXT NOT NULL DEFAULT '', maju TEXT NOT NULL DEFAULT '', galat TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL CHECK(status IN('menulis','antri','jalan','selesai','gagal','batal')), lama REAL, oleh_nama TEXT NOT NULL, waktu REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS harian(
+  id INTEGER PRIMARY KEY, jenis TEXT NOT NULL CHECK(jenis IN('cara','ilmu','mitos','cerita','produk')), topik TEXT NOT NULL DEFAULT '', judul TEXT NOT NULL DEFAULT '',
+  bagian INTEGER, versi INTEGER NOT NULL DEFAULT 1, produk_id INTEGER REFERENCES produk(id), adegan TEXT NOT NULL DEFAULT '[]', caption TEXT NOT NULL DEFAULT '', ringkasan TEXT NOT NULL DEFAULT '',
+  fakta TEXT NOT NULL DEFAULT '[]', dari INTEGER, catatan_revisi TEXT NOT NULL DEFAULT '', keterangan TEXT NOT NULL DEFAULT '', catatan_internal TEXT NOT NULL DEFAULT '', model TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL CHECK(status IN('menulis','video','ditahan','menunggu','disetujui','ditolak','direvisi','tayang')), lama REAL, url_post TEXT, dibuat TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS perubahan(id INTEGER PRIMARY KEY, kunci TEXT NOT NULL, lama TEXT, baru TEXT, oleh_id TEXT NOT NULL, oleh_nama TEXT NOT NULL, waktu TEXT NOT NULL, batal INTEGER NOT NULL DEFAULT 0);
 """
 
@@ -235,16 +240,16 @@ def pulihkan_macet(batas: float = 1200):
     """Pekerjaan yang terputus. Pembuatan konten aman diulang; pengiriman pesan tidak, jadi hanya ditandai."""
     with ubah() as db:
         lama = time.time() - batas
-        db.execute("UPDATE pekerjaan SET status='antri' WHERE status='jalan' AND jenis IN('konten','usul','mingguan','klip','cek_klip') AND coba<3 AND diubah<?", (lama,))
+        db.execute("UPDATE pekerjaan SET status='antri' WHERE status='jalan' AND jenis IN('konten','usul','mingguan','klip','cek_klip','harian_tulis','harian_video') AND coba<3 AND diubah<?", (lama,))
         db.execute("UPDATE pekerjaan SET status='perlu_dicek',galat='terputus saat berjalan' WHERE status='jalan' AND diubah<?", (lama,))
 
 
 # ---------- Keputusan manusia ----------
 
 def baca_kode(teks: str) -> tuple[str, int, str]:
-    m = re.match(r"\s*([PpKk])\s*(\d{1,9})\b\s*(.*)", teks or "", re.S)
+    m = re.match(r"\s*([PpKkCc])\s*(\d{1,9})\b\s*(.*)", teks or "", re.S)
     if not m:
-        raise Salah("Tulis kodenya, contoh: P3 untuk produk atau K5 untuk konten.")
+        raise Salah("Tulis kodenya, contoh: P3 untuk produk, K5 untuk konten, atau C2 untuk konten harian.")
     return m[1].upper(), int(m[2]), m[3].strip()
 
 
@@ -467,7 +472,8 @@ def kinerja() -> dict:
 # ---------- Jadwal harian ----------
 
 # nama: (jam, judul, keterangan). Bila Mac mati pada jamnya, masih dikejar sampai TENGGANG jam kemudian.
-JADWAL = {"lapor": (7, "Laporan pagi", "Ringkasan papan ke topik Laporan"),
+JADWAL = {"harian": (6, "Konten harian", "Satu video animasi bernarasi: pengetahuan, cerita bersambung, atau produk, ke topik Persetujuan"),
+          "lapor": (7, "Laporan pagi", "Ringkasan papan ke topik Laporan"),
           "mingguan": (7, "Riset dan rencana mingguan", "Tiap Senin: riset pasar dan rencana 7 hari, ringkasannya ke topik Laporan"),
           "riset": (8, "Ide produk", "Agen Riset mengirim 5 ide produk ke topik Riset Produk"),
           "konten": (9, "Konten baru", "Agen Konten menulis sudut baru untuk maksimal 2 produk yang disetujui"),
@@ -618,10 +624,13 @@ def pengingat() -> str:
         p = q("SELECT id,nama FROM produk WHERE status='menunggu'")
         k = q("SELECT id,hook,status FROM konten WHERE status IN('menunggu','ditahan')")
         siap = q("SELECT id,hook FROM konten WHERE status='disetujui'")
+        c, siap_c = q("SELECT id,judul,status FROM harian WHERE status IN('menunggu','ditahan')"), q("SELECT id,judul FROM harian WHERE status='disetujui'")
     baris = [f"P{r['id']} {r['nama'][:80]}: /setuju P{r['id']} atau /tolak P{r['id']} alasan" for r in p] + \
-            [f"K{r['id']} {r['hook'][:80]}: " + (f"/setuju K{r['id']} atau /revisi K{r['id']} catatan" if r["status"] == "menunggu" else f"ditahan pemeriksa, /revisi K{r['id']} catatan") for r in k]
+            [f"K{r['id']} {r['hook'][:80]}: " + (f"/setuju K{r['id']} atau /revisi K{r['id']} catatan" if r["status"] == "menunggu" else f"ditahan pemeriksa, /revisi K{r['id']} catatan") for r in k] + \
+            [f"C{r['id']} {r['judul'][:80]}: " + (f"/setuju C{r['id']} atau /revisi C{r['id']} catatan" if r["status"] == "menunggu" else f"ditahan pemeriksa, /revisi C{r['id']} catatan") for r in c]
+    kirim = [f"K{r['id']} {r['hook'][:80]}: setelah posting kirim /tayang K{r['id']} link" for r in siap] + [f"C{r['id']} {r['judul'][:80]}: setelah posting kirim /tayang C{r['id']} link" for r in siap_c]
     isi = (["Menunggu keputusan:"] + [f"- {b}" for b in baris[:10]] if baris else []) + \
-          (["Siap diposting:"] + [f"- K{r['id']} {r['hook'][:80]}: setelah posting kirim /tayang K{r['id']} link" for r in siap[:10]] if siap else [])
+          (["Siap diposting:"] + [f"- {x}" for x in kirim[:10]] if kirim else [])
     return "\n".join(["⏰ Pengingat", "", *isi]) if isi else ""
 
 
@@ -630,7 +639,7 @@ def rekap(t: datetime) -> str:
     with buka() as db:
         n = lambda s: db.execute(s, (h,)).fetchone()[0]
         put = [f"{r[0]} {r[1]} oleh {r[2]}" for r in db.execute("SELECT kunci,putusan,oleh_nama FROM keputusan WHERE waktu LIKE ? ORDER BY waktu", (h,))]
-        baris = [f"Produk dicatat: {n('SELECT COUNT(*) FROM produk WHERE dibuat LIKE ?')}", f"Konten ditulis: {n('SELECT COUNT(*) FROM konten WHERE dibuat LIKE ?')}",
+        baris = [f"Produk dicatat: {n('SELECT COUNT(*) FROM produk WHERE dibuat LIKE ?')}", f"Konten ditulis: {n('SELECT COUNT(*) FROM konten WHERE dibuat LIKE ?')}", f"Konten harian dibuat: {n('SELECT COUNT(*) FROM harian WHERE dibuat LIKE ?')}",
                  f"Keputusan: {', '.join(put[:15]) or 'tidak ada'}", f"Komisi bertanggal hari ini: {rp(n('SELECT COALESCE(SUM(nilai),0) FROM komisi WHERE tanggal LIKE ?'))}"]
     return f"🌙 Rekap {t:%d/%m/%Y}\n\n" + "\n".join(baris) + "\n\nPosisi papan\n" + ringkasan()
 
@@ -665,11 +674,13 @@ def ringkasan() -> str:
                  [f"K{r[0]}" for r in db.execute("SELECT id FROM konten WHERE status='menunggu'")]
         tahan = [f"K{r[0]}" for r in db.execute("SELECT id FROM konten WHERE status='ditahan'")]
         siap = [f"K{r[0]}" for r in db.execute("SELECT id FROM konten WHERE status='disetujui'")]
+        for daftar, s in ((tunggu, "menunggu"), (tahan, "ditahan"), (siap, "disetujui")):
+            daftar += [f"C{r[0]}" for r in db.execute("SELECT id FROM harian WHERE status=?", (s,))]
         macet = n("SELECT COUNT(*) FROM pekerjaan WHERE status='perlu_dicek'")
         baris = [f"Menunggu keputusan: {', '.join(tunggu) or 'tidak ada'}",
                  f"Ditahan pemeriksa: {', '.join(tahan) or 'tidak ada'}",
                  f"Siap diposting: {', '.join(siap) or 'tidak ada'}",
-                 f"Sudah tayang: {n('SELECT COUNT(*) FROM konten WHERE status=?', 'tayang')} konten",
+                 f"Sudah tayang: {n('SELECT COUNT(*) FROM konten WHERE status=?', 'tayang') + n('SELECT COUNT(*) FROM harian WHERE status=?', 'tayang')} konten",
                  f"Komisi tercatat: {rp(n('SELECT COALESCE(SUM(nilai),0) FROM komisi'))} dari {n('SELECT COUNT(*) FROM komisi')} pesanan"]
         if macet:
             baris.append(f"Perlu dicek: {macet} pekerjaan bermasalah")

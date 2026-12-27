@@ -6,7 +6,7 @@ import threading
 import time
 from datetime import datetime
 
-from . import atur, hp, inti, masuk, perbaikan, riset, video
+from . import atur, harian, hp, hp_agen, inti, masuk, perbaikan, posting, riset, video
 from .agen import Kantor
 
 ANGKA = {"type": ["number", "null"]}
@@ -45,7 +45,8 @@ def _ajukan(a):
 def _papan(a):
     b = inti.papan()
     return {"ringkasan": inti.ringkasan(), "produk": b["produk"][:30],
-            "konten": [{k: v for k, v in r.items() if k not in ("naskah", "gambar")} for r in b["konten"][:30]], "pekerjaan": b["pekerjaan"][:10]}
+            "konten": [{k: v for k, v in r.items() if k not in ("naskah", "gambar")} for r in b["konten"][:30]],
+            "konten_harian": [{"kode": f"C{h['id']}", "jenis": harian.NAMA[h["jenis"]], "judul": harian.sebut(h), "bagian": h["bagian"], "status": harian.STATUS[h["status"]], "caption": h["caption"], "keterangan": h["keterangan"]} for h in harian.daftar(20)], "pekerjaan": b["pekerjaan"][:10]}
 
 
 def _perintah(f):
@@ -61,12 +62,14 @@ def _perintah(f):
 def _putus(putusan):
     def f(raw, id_, nama):
         kode, nomor, alasan = inti.baca_kode(raw)
-        return inti.putuskan(kode, nomor, putusan, id_, nama, alasan)
+        return harian.putuskan(nomor, putusan, id_, nama, alasan) if kode == "C" else inti.putuskan(kode, nomor, putusan, id_, nama, alasan)
     return _perintah(f)
 
 
 def _tayang(raw, *_):
     kode, nomor, url = inti.baca_kode(raw)
+    if kode == "C":
+        return harian.tayang(nomor, url)
     if kode != "K":
         raise inti.Salah("Contoh: /tayang K5 https://...")
     return inti.tandai_tayang(nomor, url)
@@ -86,8 +89,10 @@ def _hp(raw="", *_):
     if p[:1] == ["layar"] and p[1:] in (["mati"], ["nyala"]):
         hp.atur_layar(p[1] == "nyala")
         return "Layar HP bisa dilihat lagi di dashboard." if p[1] == "nyala" else "Layar HP tidak lagi tampil di dashboard. Nyalakan lagi: /hp layar nyala"
+    if (jawab := hp_agen.perintah(p) or posting.perintah(p)) is not None:
+        return jawab
     if p:
-        raise inti.Salah("Pilihan: /hp, /hp layar mati, /hp layar nyala")
+        raise inti.Salah("Pilihan: /hp, /hp ya KODE, /hp posting C1, /hp posting mati, /hp posting nyala, /hp agen mati, /hp agen nyala, /hp layar mati, /hp layar nyala")
     s = hp.status()
     return f"HP {s.get('model', '')} tersambung, baterai {s.get('baterai')}%." if s["tersambung"] else f"HP tidak tersambung: {s['keterangan']}."
 
@@ -103,7 +108,7 @@ def _di_hp(huruf, f, contoh):
 
 def _ulang(*_):
     with inti.ubah() as db:
-        n = db.execute("UPDATE pekerjaan SET status='antri',coba=0,mulai_setelah=0 WHERE status='perlu_dicek' AND jenis IN('konten','usul','mingguan','klip')").rowcount
+        n = db.execute("UPDATE pekerjaan SET status='antri',coba=0,mulai_setelah=0 WHERE status='perlu_dicek' AND jenis IN('konten','usul','mingguan','klip','harian_tulis','harian_video')").rowcount
         lain = db.execute("SELECT COUNT(*) FROM pekerjaan WHERE status='perlu_dicek'").fetchone()[0]
     return f"{n} penulisan dicoba lagi." + (f" {lain} pengiriman pesan perlu dicek sendiri supaya tidak terkirim dua kali." if lain else "")
 
@@ -142,6 +147,7 @@ def register(ctx):
     inti.siapkan()
     riset.siapkan()
     perbaikan.siapkan()
+    posting.siapkan()
     try:  # penjaga eror berjalan di luar Hermes dan tidak membaca config.yaml
         (inti.rumah() / "perbaikan-telegram.json").write_text(json.dumps({"grup": ctx.get_config("grup"), "laporan": (ctx.get_config("topik") or {}).get("laporan")}))
     except (OSError, TypeError):
@@ -155,15 +161,21 @@ def register(ctx):
         ("kinerja_lihat", "Lihat komisi yang tercatat per marketplace dan per konten.", kosong, lambda a: inti.kinerja()),
     ]:
         ctx.register_tool(name=nama, toolset="kantor", schema={"name": nama, "description": ket, "parameters": skema}, handler=_alat(f), emoji="🗂️")
+    for nama, ket, skema, f in [
+        ("hp_lihat", "Baca tulisan di layar HP Samsung kantor.", kosong, lambda a: hp_agen.lihat()),
+        ("hp_pakai", "Pakai HP Samsung kantor selangkah demi selangkah; hasilnya isi layar terbaru. Tombol yang memposting, mengirim, menghapus, atau mengubah akun menunggu manusia mengetik /hp ya KODE.", hp_agen.SKEMA, hp_agen.pakai),
+    ]:
+        ctx.register_tool(name=nama, toolset="hp_kantor", schema={"name": nama, "description": ket, "parameters": skema}, handler=_alat(f), emoji="📱")
     for nama, f, ket, contoh in [
-        ("setuju", _putus("setuju"), "Setujui produk atau konten", "P1 / K1"), ("tolak", _putus("tolak"), "Tolak produk atau konten", "K1 alasan"),
+        ("setuju", _putus("setuju"), "Setujui produk atau konten", "P1 / K1 / C1"), ("tolak", _putus("tolak"), "Tolak produk atau konten", "K1 alasan"),
         ("revisi", _putus("revisi"), "Minta konten ditulis ulang", "K1 catatan"), ("tayang", _perintah(_tayang), "Catat link posting", "K1 link"),
         ("komisi", _perintah(_komisi), "Catat komisi", "K1 nilai pesanan"), ("papan", _perintah(lambda *_: inti.ringkasan()), "Ringkasan papan kerja", ""),
         ("jadwal", _perintah(_jadwal), "Jadwal kerja harian kantor", "riset / konten / mingguan / mati / nyala"),
+        ("harian", _perintah(harian.perintah), "Konten harian: cerita dan pengetahuan", "ilmu / cara / mitos / cerita / produk"),
         ("ide", _perintah(inti.catat_ide), "Buat konten dari ide video", "P1 link penjelasan"),
         ("video", _perintah(video.minta), "Buat video suasana untuk sosial media", "K1 arahan / deskripsi / batal V1"),
         ("atur", _perintah(atur.perintah), "Ubah setelan kantor", "jam / nyala / mati / hari / jumlah / gaya / topik / riwayat / kembali"),
-        ("hp", _perintah(_hp), "Status HP Samsung", "layar mati / layar nyala"), ("buka", _di_hp("P", hp.buka_produk, "/buka P1"), "Buka produk di HP", "P1"),
+        ("hp", _perintah(_hp), "HP Samsung kantor", "posting C1 / posting mati / ya KODE / agen mati / agen nyala / layar mati / layar nyala"), ("buka", _di_hp("P", hp.buka_produk, "/buka P1"), "Buka produk di HP", "P1"),
         ("caption", _di_hp("K", hp.tampilkan_caption, "/caption K1"), "Tampilkan caption yang disetujui di HP", "K1"),
         ("sudahlogin", _perintah(masuk.perintah), "Lapor sudah login di Chrome kantor", ""),
         ("perbaikan", _perintah(perbaikan.perintah), "Eror dan perbaikan dari Claude", "pasang F1 / abaikan F1 / cek / mati / nyala"),

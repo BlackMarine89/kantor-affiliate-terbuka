@@ -12,7 +12,7 @@ else:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import inti
 
-TUGAS = {"laporan": "lapor", "mingguan": "mingguan", "ide": "riset", "konten": "konten", "siang": "ingat1", "sore": "ingat2", "rekap": "rekap"}
+TUGAS = {"harian": "harian", "laporan": "lapor", "mingguan": "mingguan", "ide": "riset", "konten": "konten", "siang": "ingat1", "sore": "ingat2", "rekap": "rekap"}
 NAMA = {v: k for k, v in TUGAS.items()}
 CARA = """Cara mengubah:
 /atur jam laporan 8

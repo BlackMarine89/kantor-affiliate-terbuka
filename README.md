@@ -21,10 +21,15 @@ Status: tahap awal, berjalan di satu Mac. **Masukan sangat diterima**, termasuk 
 | Rekam dan posting | Manusia | `/tayang K1 link` |
 | Catat komisi | Manusia | `/komisi K1 12500 NOMORPESANAN` |
 | Buat klip suasana (opsional) | Agen AI | `/video` |
+| Buat satu video harian bernarasi | Agen AI | terjadwal, atau `/harian` |
+| Setujui video harian | Manusia | `/setuju C1`, `/revisi C1 catatan`, `/tolak C1 alasan` |
+| Posting video harian (opsional) | HP Android kantor | otomatis setelah `/setuju C1` |
 
-`P` berarti produk dan `K` berarti konten. Perintah lain: `/papan`, `/ide`, `/atur`, `/jadwal`, `/hp`, `/perbaikan`.
+`P` berarti produk, `K` konten produk, dan `C` konten harian: cerita bersambung, pengetahuan, cara kerja sesuatu, mitos, atau produk. Perintah lain: `/papan`, `/ide`, `/atur`, `/jadwal`, `/hp`, `/perbaikan`.
 
-Kantor ini sengaja tidak memposting sendiri, tidak mengarang testimoni, dan menahan klaim yang tidak didukung data produk.
+Kantor ini tidak mengarang testimoni dan menahan klaim yang tidak didukung data produk. Tidak ada yang diposting tanpa persetujuan manusia.
+
+Posting otomatis mati sampai Anda menyalakannya. Fitur ini mengetuk layar HP Android lewat adb, bukan API resmi, jadi **akun bisa dibatasi oleh Instagram, TikTok, atau Facebook**. Baca dulu ketentuan tiap aplikasi dan putuskan risikonya sendiri. Konten produk tetap diposting manusia.
 
 ## Isi repo
 

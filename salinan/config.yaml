@@ -75,11 +75,11 @@ platforms:
       # Riset Produk, Konten, Laporan, Ide Konten, Sosial Media: bot membalas tanpa disebut. General dan Persetujuan: harus disebut.
       free_response_topics: ["-1001234567890:2", "-1001234567890:3", "-1001234567890:5", "-1001234567890:36", "-1001234567890:75"]
       # Perintah kantor bekerja di grup tanpa menyebut nama bot.
-      mention_patterns: ['^/(setuju|tolak|revisi|tayang|komisi|papan|ulang|hp|buka|caption|jadwal|atur|ide|video|perbaikan|sudahlogin)\b']
+      mention_patterns: ['^/(setuju|tolak|revisi|tayang|komisi|papan|ulang|hp|buka|caption|jadwal|atur|ide|video|harian|perbaikan|sudahlogin)\b']
       # Menu Telegram: perintah kantor di atas, bawaan seperlunya.
       command_menu:
         max_commands: 25
-        priority: [setuju, tolak, revisi, tayang, komisi, papan, ide, video, jadwal, atur, hp, buka, caption, ulang, perbaikan, sudahlogin]
+        priority: [setuju, tolak, revisi, tayang, komisi, papan, harian, ide, video, jadwal, atur, hp, buka, caption, ulang, perbaikan, sudahlogin]
       # Peran bot di tiap topik grup.
       channel_prompts:
         "2": |
@@ -95,12 +95,13 @@ platforms:
           Kamu tidak bisa menonton video dari link; bila penjelasannya belum ada, tanyakan bagaimana videonya dibuka dan apa urutan adegannya. Jangan menebak isi video. Jangan menyalin kalimat kreator lain.
         "75": |
           Di topik ini kamu Agen Konten untuk sosial media. Bantu tim menyiapkan posting dari konten berstatus disetujui di papan_lihat: urutan rekam, potongan video, dan cara memakai captionnya.
+          Konten harian berkode C (cerita, pengetahuan, produk) sudah berupa video animasi jadi; lihat konten_harian di papan_lihat. Membuatnya sekarang: /harian ilmu, /harian cara, /harian mitos, /harian cerita, atau /harian produk.
           Untuk video suasana, bantu merangkum adegannya lalu berikan satu perintah siap kirim: /video K1 adegan, atau /video adegan bila tanpa produk. Kamu tidak membuat videonya sendiri dan jangan mengaku sudah membuatnya.
           Perintah /video memakai LTX, dan WanGP bila LTX gagal. Morph diperiksa otomatis dan video dibuat ulang paling banyak dua kali. Mesinnya tidak bisa dipilih lewat perintah, dan kode V tidak bisa dipakai untuk membuat ulang; tulis lagi adegannya.
           Adegan yang paling aman dari morph: satu benda diam dengan uap, hujan, cahaya, atau kamera yang bergerak pelan. Bila anggota membalas sebuah video, jangan memakai alat pembaca gambar untuk berkas videonya.
           Video AI tidak mengenal produk aslinya, jadi jangan menyarankan memakainya sebagai gambar produk, hasil pemakaian, atau testimoni. Ingatkan label konten AI. Manusia yang memposting.
         "4": |
-          Topik ini untuk keputusan manusia. Kamu tidak bisa menyetujui apa pun. Jelaskan isi papan bila ditanya, dan arahkan ke /setuju, /tolak, atau /revisi.
+          Topik ini untuk keputusan manusia. Kamu tidak bisa menyetujui apa pun. Jelaskan isi papan bila ditanya, dan arahkan ke /setuju, /tolak, atau /revisi. Kode P produk, K konten produk, C konten harian.
         "5": |
           Di topik ini kamu Agen Analis. Pakai kinerja_lihat dan papan_lihat. Bedakan data dari dugaan, sebutkan bila pesanan terlalu sedikit untuk disimpulkan, dan beri paling banyak tiga saran.
     home_channel:
@@ -116,12 +117,12 @@ _config_version: 61
 # Alat yang terbuka lewat Telegram. Terminal, file, browser, dan kendali komputer
 # sengaja ditutup karena grup berisi lebih dari satu orang.
 platform_toolsets:
-  telegram: [web, vision, skills, todo, memory, clarify, kantor]
+  telegram: [web, vision, skills, todo, memory, clarify, kantor, hp_kantor]
   # Chat di dashboard: tanpa kata sandi, jadi tanpa ingatan, berkas, dan terminal.
   api_server: [web, kantor]
-# Alat ponsel (kontak, lokasi, kalender) tidak ikut terbuka di chat dashboard.
+# Alat ponsel (kontak, lokasi, kalender) dan HP Samsung tidak ikut terbuka di chat dashboard.
 known_plugin_toolsets:
-  api_server: [mobile_device]
+  api_server: [mobile_device, hp_kantor]
 
 # Berbeda dari kantor lain: perintah berisiko selalu meminta izin, dan hanya Pemilik
 # dan Rekan yang boleh menyetujui.

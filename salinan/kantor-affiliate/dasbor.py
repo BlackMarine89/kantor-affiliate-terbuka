@@ -20,6 +20,7 @@ from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import atur  # noqa: E402
+import harian  # noqa: E402
 import hp  # noqa: E402
 import inti  # noqa: E402
 import obrolan  # noqa: E402
@@ -230,10 +231,11 @@ def isi_chat() -> str:
 
 def isi_klip() -> str:
     """Terpisah dari bagian yang diperbarui tiap 10 detik, supaya video yang diputar tidak terhenti."""
-    return '<div class="galeri">' + "".join(
-        f'<div><video controls preload="metadata" playsinline aria-label="{e(v["judul"])}" src="/klip/V{v["id"]}.mp4"></video><p><b>V{v["id"]}</b> {e(v["judul"])}</p>'
-        f'<p class="r s">{"Untuk K" + str(v["konten_id"]) + " · " if v["konten_id"] else ""}{e(v["adegan"])}</p><p class="s"><a href="/klip/V{v["id"]}.mp4" download="V{v["id"]}.mp4">Unduh video</a></p></div>'
-        for v in video.daftar() if v["status"] == "selesai" and video.berkas(v["id"]).is_file()) + "</div>" if any(v["status"] == "selesai" for v in video.daftar()) else '<p class="r">Belum ada video. Video yang selesai dibuat tampil di sini dan di topik Sosial Media.</p>'
+    def satu(kode, alamat, judul, ket):
+        return f'<div><video controls preload="metadata" playsinline aria-label="{e(judul)}" src="{alamat}"></video><p><b>{kode}</b> {e(judul)}</p><p class="r s">{ket}</p><p class="s"><a href="{alamat}" download="{kode}.mp4">Unduh video</a></p></div>'
+    isi = [satu(f"C{h['id']}", f"/harian/C{h['id']}.mp4", harian.sebut(h), f"{harian.NAMA[h['jenis']]} · {harian.STATUS[h['status']]}") for h in harian.daftar() if h["status"] in ("menunggu", "disetujui", "tayang") and harian.berkas(h["id"]).is_file()] + \
+          [satu(f"V{v['id']}", f"/klip/V{v['id']}.mp4", v["judul"], (f"Untuk K{v['konten_id']} · " if v["konten_id"] else "") + e(v["adegan"])) for v in video.daftar() if v["status"] == "selesai" and video.berkas(v["id"]).is_file()]
+    return f'<div class="galeri">{"".join(isi)}</div>' if isi else '<p class="r">Belum ada video. Video yang selesai dibuat tampil di sini dan di Telegram.</p>'
 
 
 def hidup() -> str:
@@ -273,6 +275,16 @@ def hidup() -> str:
         f'<h3>Naskah</h3><pre>{e(c["naskah"])}</pre><h3>Caption</h3><pre>{e(c["caption"])}</pre><h3>Gambar</h3><p>{e(", ".join(json.loads(c["gambar"])))}</p>'
         + (f'<h3>Masalah dari pemeriksa</h3><pre>{e(c["catatan_internal"])}</pre>' if c["catatan_internal"] else "") + f'<p class="r s">Ditulis {e(c["model"])}</p></details>'
         for c in b["konten"]) or '<p class="r">Belum ada konten. Konten ditulis setelah produk disetujui.</p>'
+    hr = harian.daftar(40)
+    tunggu += [[f"C{h['id']}", e(harian.sebut(h)) + (' <span class="awas">ditahan pemeriksa</span>' if h["status"] == "ditahan" else ""), f"/setuju C{h['id']} atau /revisi C{h['id']} catatan" if h["status"] == "menunggu" else f"/revisi C{h['id']} catatan atau /tolak C{h['id']} alasan"] for h in hr if h["status"] in ("menunggu", "ditahan")]
+    wh = {"menunggu": "awas", "ditahan": "gagal", "menulis": "awas", "video": "awas", "disetujui": "ok", "tayang": "ok"}
+    isi_harian = "".join(
+        f'<details id="h{h["id"]}"><summary><b>C{h["id"]}</b> {tautan(h["url_post"], harian.sebut(h))} <span class="r s">{harian.NAMA[h["jenis"]]}{" bagian " + str(h["bagian"]) if h["bagian"] else ""} · {e(h["dibuat"][:10])}</span> <span class="st {wh.get(h["status"], "r")}">{harian.STATUS[h["status"]]}</span></summary>'
+        + (f'<p class="r">{e(h["keterangan"])}</p>' if h["keterangan"] else "") + f'<h3>Narasi</h3><pre>{e(chr(10).join(a["narasi"] for a in json.loads(h["adegan"])))}</pre><h3>Caption</h3><pre id="hc{h["id"]}">{e(h["caption"])}</pre><div class="baris"><button class="kedua" data-salin="hc{h["id"]}">Salin caption</button></div>'
+        + ("<h3>Fakta dan sumbernya</h3>" + "".join(f'<div class="item">{e(f["isi"])} {tautan(f["url"], urlsplit(f["url"]).hostname)}</div>' for f in json.loads(h["fakta"])) if h["fakta"] != "[]" else "")
+        + (f'<h3>Masalah dari pemeriksa</h3><pre>{e(h["catatan_internal"])}</pre>' if h["catatan_internal"] else "") + (f'<p class="r s">Ditulis {e(h["model"])}</p>' if h["model"] else "") + "</details>"
+        for h in hr) or '<p class="r">Belum ada. Konten pertama dibuat sesuai jadwal, atau kirim /harian ilmu di Telegram.</p>'
+    minggu = tabel(["Hari", "Jenis"], [[h + (" (hari ini)" if i == datetime.now().weekday() else ""), harian.NAMA[j]] for i, (h, j) in enumerate(zip(inti.HARI, harian.RENCANA))], "")
     layanan = "".join(f'<div class="item"><span class="st {s}">{e(n)}</span><span class="r"> · {e(d)}</span></div>' for n, s, d in sehat)
     bermasalah = [[e(j["kunci"]), e(j["status"].replace("_", " ")), j["coba"], e(j["galat"])] for j in b["pekerjaan"]]
     # ----- ringkasan -----
@@ -309,7 +321,9 @@ def hidup() -> str:
         f'<details id="s{c["id"]}"><summary><b>K{c["id"]}</b> {e(c["hook"])} <span class="r s">{logo(c["marketplace"])}{e(c["nama"])}</span></summary>'
         f'<h3>Caption</h3><pre id="cp{c["id"]}">{e(c["caption"])}</pre><h3>Naskah</h3><pre>{e(c["naskah"])}</pre>'
         f'<div class="baris"><button class="kedua" data-salin="cp{c["id"]}">Salin caption</button><button class="kedua" data-video="K{c["id"]}">Buat klip suasana</button></div>'
-        f'<p class="r s">Setelah posting, kirim /tayang K{c["id"]} link di Telegram.</p></details>' for c in K["disetujui"]) or '<p class="r">Belum ada. Konten yang disetujui di Telegram muncul di sini, lengkap dengan caption dan naskahnya.</p>'
+        f'<p class="r s">Setelah posting, kirim /tayang K{c["id"]} link di Telegram.</p></details>' for c in K["disetujui"]) + "".join(
+        f'<details id="sc{h["id"]}"><summary><b>C{h["id"]}</b> {e(harian.sebut(h))} <span class="r s">{harian.NAMA[h["jenis"]]}</span></summary><h3>Caption</h3><pre id="cs{h["id"]}">{e(h["caption"])}</pre>'
+        f'<div class="baris"><button class="kedua" data-salin="cs{h["id"]}">Salin caption</button></div><p class="r s">Unduh videonya di bawah. Setelah posting, kirim /tayang C{h["id"]} link di Telegram.</p></details>' for h in hr if h["status"] == "disetujui") or '<p class="r">Belum ada. Konten yang disetujui di Telegram muncul di sini, lengkap dengan caption dan naskahnya.</p>'
     kv = {"selesai": "ok", "gagal": "gagal", "jalan": "awas", "menulis": "awas", "antri": "awas"}
     proses = tabel(["Kode", "Video", "Status"], [[f"V{v['id']}", e(v["judul"] or v["arahan"] or f"untuk K{v['konten_id']}") + f'<p class="r s">diminta {e(v["oleh_nama"])}</p>' + (f'<p class="r s">{e(v["galat"])}</p>' if v["galat"] else ""),
                     f'<span class="st {kv.get(v["status"], "r")}">{e(video.NAMA[v["status"]])}</span>' + (f'<p class="r s">{e(v["maju"])}</p>' if v["maju"] and v["status"] in ("antri", "jalan") else f'<p class="r s">{v["lama"] / 60:.0f} menit</p>' if v["lama"] else "")] for v in video.daftar(8)], "Belum ada permintaan video.")
@@ -331,8 +345,10 @@ def hidup() -> str:
             + kartu("riset", "Per marketplace", tabel(["Marketplace", "Produk", "Tayang", "Pesanan", "Komisi", "Per pesanan"], pasar, ""))
             + kartu("riset", "Ide produk dari Agen Riset", ide, "Ide untuk dicari, bukan data penjualan")
             + kartu("produk", "Produk", produk, f"{len(b['produk'])} produk") + kartu("produk", "Keputusan terakhir", riwayat)
+            + kartu("konten", "Konten harian", isi_harian, "Klik judul untuk membaca narasi, caption, dan sumbernya. Videonya ada di tab Sosial media")
+            + kartu("konten", "Rencana mingguan", minggu, "Satu video animasi bernarasi per hari")
             + kartu("konten", "Isi konten", isi_konten, "Klik judul untuk membaca naskah dan caption")
-            + kartu("sosmed", "Siap diposting", siap, "Anda yang merekam dan memposting")
+            + kartu("sosmed", "Siap diposting", siap, "Anda yang memposting")
             + kartu("sosmed", "Proses video", f'<p class="st {mv[0]}">{e(mv[1])}</p>' + proses, "Satu video dikerjakan setiap kali")
             + kartu("sistem", "Setelan kantor", tabel(["Setelan", "Isi"], [["Konten baru per hari", e(f"maksimal {st.get('jumlah', inti.PER_HARI)}")], ["Gaya konten", e(st.get("gaya", "bawaan"))], ["Topik riset mingguan", e(st.get("topik", "bawaan"))]], ""), "Ubah di Telegram dengan /atur")
             + kartu("sistem", "Perubahan setelan", tabel(["Perubahan", "Oleh", "Waktu"], [[e(x["isi"]), e(x["oleh"]), e(x["waktu"][:16].replace("T", " "))] for x in atur.riwayat()], "Belum ada perubahan."))
@@ -398,6 +414,8 @@ class Layanan(BaseHTTPRequestHandler):
                 return self.balas(200, hp.layar(), "image/jpeg")
             except inti.Salah as x:
                 return self.balas(503, escape(str(x)))
+        if m := re.fullmatch(r"/harian/C(\d{1,9})\.mp4", self.path):
+            return self.kirim_klip(harian.berkas(int(m[1])))
         if m := re.fullmatch(r"/klip/V(\d{1,9})\.mp4", self.path):
             return self.kirim_klip(video.berkas(int(m[1])))
         isi = {"/": halaman, "/hidup": hidup, "/chat": isi_chat, "/klip": isi_klip}.get(self.path)

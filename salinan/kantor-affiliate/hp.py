@@ -1,8 +1,8 @@
 """Jembatan HP Samsung ke kantor affiliate, lewat Wi-Fi debugging.
 
 Batasnya disengaja: hanya membaca status, membuka link produk, dan menampilkan caption yang sudah disetujui.
-Tidak ada ketukan layar dan tidak memposting. Layar bisa dilihat di dashboard atas izin Rekan (26 Desember 2026), hanya saat diminta;
-gambarnya tidak disimpan dan tidak diberikan ke model AI. `/hp layar mati` di Telegram menutupnya.
+Bagian ini tidak mengetuk layar dan tidak memposting; agen memakai HP lewat hp_agen.py. Layar bisa dilihat di dashboard atas izin Rekan (26 Desember 2026), hanya saat diminta;
+gambarnya tidak disimpan. `/hp layar mati` di Telegram menutupnya.
 Cara meneruskan lewat Wi-Fi berasal dari ~/hp-samsung-wifi.command: router tidak meneruskan LAN ke HP.
 """
 from __future__ import annotations

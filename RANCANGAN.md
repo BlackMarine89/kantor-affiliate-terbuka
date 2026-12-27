@@ -182,3 +182,27 @@ Komentar atau DM massal, akun palsu, pembelian sendiri untuk komisi, dan testimo
 - Kantor menunggu bila LTX atau WanGP sedang dipakai orang. Tiap klip diperiksa model gambar; bentuk yang berubah aneh dibuat ulang paling banyak dua kali.
 - Klip dikirim ke Telegram dengan keterangan bahwa ini buatan AI. Manusia yang menggabungkan dan memposting.
 - Bot Telegram kedua meneruskan pesan di topik Claude ke sesi Claude Code yang sedang terbuka (`claude_grup.py`, layanan `id.kantoraffiliate.claude`). Hanya pengguna terdaftar, tulisan saja, 60 pesan per 24 jam, dan berhenti setelah 31 Desember 2026. Pesan grup dianggap data, bukan persetujuan Pemilik.
+
+## Konten harian: /harian (27 Desember 2026)
+
+- Satu video animasi bernarasi dibuat tiap hari pukul 06.00 (`harian.py`, `animasi.py`): Senin cara kerja, Selasa produk, Rabu ilmu, Kamis cerita, Jumat produk, Sabtu cerita, Minggu mitos. Bila belum ada produk yang disetujui, atau bagian cerita sebelumnya belum disetujui, jadwalnya diganti ilmu.
+- Fakta harus didukung sedikitnya dua situs. Naskah yang tidak lolos pemeriksa setelah tiga kali ditulis akan ditahan dan videonya tidak dibuat.
+- Gambarnya digambar oleh kode sendiri, suaranya dibuat dengan AI, dan keterangan itu tertulis di video.
+- Berhenti membuat yang baru bila enam konten belum diputuskan atau belum diposting.
+
+## Agen memakai HP: hp_lihat dan hp_pakai (27 Desember 2026)
+
+- HP ini khusus untuk kantor, dan pemiliknya mengizinkan pemakaian penuh. Ini menggantikan batas "hanya dilihat" di bagian HP Samsung di atas.
+- Agen membaca tulisan di layar lalu mengetuk, mengetik, dan menggeser (`hp_agen.py`), hanya di Instagram, Threads, Facebook, TikTok, dan Shopee. Chat di dashboard tidak mendapat alat ini.
+- Tombol yang berakibat ke luar (posting, kirim, hapus, ikuti, simpan) dan sakelar baru ditekan setelah manusia mengetik `/hp ya KODE`. Kode berlaku sekali selama 10 menit, dan batal bila tampilan layar berubah.
+- Kata sandi, kode OTP, dan pembayaran selalu dikerjakan manusia. `/hp agen mati` menutup semuanya.
+
+## Posting otomatis lewat HP (27 Desember 2026)
+
+- Keputusan pemilik: konten harian nonproduk yang di-`/setuju` langsung diposting HP ke Instagram, Facebook, dan TikTok (`posting.py`). Risiko akun dibatasi sudah diketahui. Mati secara bawaan; `/hp posting nyala` dan `/hp posting mati` mengaturnya.
+- Nama akun disimpan di basis data kantor (`posting.atur(...)`), bukan di kode atau `config.yaml`.
+- Tombol terakhir hanya ditekan bila akunnya benar, caption di layar sama persis, dan label AI menyala. Di Instagram, tujuan berbagi yang tidak diminta dimatikan untuk reel itu saja.
+- Statusnya ditulis sebelum tombol ditekan. Yang sudah ditekan tidak pernah diulang sendiri, supaya tidak ada posting dobel.
+- Sakelar dikenali dari namanya, dan hanya yang benar-benar terlihat yang diketuk: bagian yang tertutup tombol Share tetap terbaca oleh uiautomator, sehingga mengetuknya berarti menekan Share.
+- Konten produk tetap diposting manusia, karena link affiliate dan keterangan promosinya harus dipasang sendiri.
+- Kelemahan: bergantung pada tampilan aplikasi berbahasa Inggris dan ukuran layar 1080x2316. Bila tampilannya berubah, posting berhenti dan melapor.

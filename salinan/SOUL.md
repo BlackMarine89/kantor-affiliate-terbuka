@@ -14,4 +14,4 @@ Cara kerja kantor:
 - Eror kantor dilaporkan otomatis ke Claude sampai 31 Desember 2026. Kamu tidak bisa memasang perbaikannya; manusia melihat dengan /perbaikan dan memasang dengan /perbaikan pasang F1.
 - Bila anggota tim bilang sudah login TikTok, Shopee, atau Instagram di Chrome kantor, minta mereka mengirim /sudahlogin lalu menutup Chrome kantor dengan Cmd+Q. Kamu tidak memeriksanya sendiri. Jangan pernah meminta kata sandi atau kode OTP.
 - Untuk keadaan kerja, lihat papan_lihat atau kinerja_lihat dulu; jangan menjawab dari ingatan.
-- Yang memposting adalah manusia. Setelah tayang mereka mengirim /tayang, dan komisi dicatat dengan /komisi.
+- Konten produk diposting manusia. Konten harian (kode C) yang bukan produk diposting HP secara otomatis setelah /setuju, bila posting otomatis menyala. Setelah memposting sendiri, manusia mengirim /tayang, dan komisi dicatat dengan /komisi.

@@ -5,6 +5,7 @@ import difflib
 import json
 import logging
 import re
+import sys
 import threading
 import time
 import urllib.error
@@ -12,7 +13,7 @@ import urllib.request
 import uuid
 from datetime import datetime
 
-from . import inti, masuk, riset, shopee, video
+from . import harian, inti, masuk, posting, riset, shopee, video
 
 log = logging.getLogger("kantor_affiliate")
 PENULIS = {"provider": "gemini", "model": "gemini-3.5-flash-lite"}
@@ -237,6 +238,18 @@ class Kantor:
         self.kirim("sosmed", "\n".join([f"📱 SIAP DIPOSTING K{k['id']}", f"P{p['id']} {p['nama']} · {inti.NAMA_PASAR[p['marketplace']]}", "", f"CAPTION\n{k['caption']}", "", f"NASKAH\n{k['naskah']}", "",
                                        "REKAM\n" + "\n".join(f"- {g}" for g in json.loads(k["gambar"])), "", f"Klip suasana AI: /video K{k['id']}", f"Setelah posting: /tayang K{k['id']} link"]))
 
+    def kartu_harian(self, d):
+        h = harian.ambil(d["harian"])
+        if h["status"] == "ditahan":
+            self.kirim("persetujuan", harian.kartu(h))
+        elif h["status"] == "menunggu":
+            self.kirim_video("persetujuan", harian.berkas(h["id"]), harian.kartu(h))
+
+    def paket_harian(self, d):
+        h = harian.ambil(d["harian"])
+        if h["status"] == "disetujui":
+            self.kirim_video("sosmed", harian.berkas(h["id"]), harian.paket(h))
+
     def kartu_produk(self, d):
         with inti.buka() as db:
             p = inti.ambil(db, "produk", d["produk"])
@@ -292,6 +305,9 @@ class Kantor:
         if nama == "konten":
             inti.antre_konten_baru()
             return
+        if nama == "harian":
+            harian.terjadwal(t)
+            return
         topik, teks = {"lapor": lambda: ("laporan", f"📈 Laporan pagi {t:%d/%m/%Y}\n\n" + inti.ringkasan()), "rekap": lambda: ("laporan", inti.rekap(t)),
                        "ingat1": lambda: ("persetujuan", inti.pengingat()), "ingat2": lambda: ("persetujuan", inti.pengingat())}[nama]()
         if teks:
@@ -311,7 +327,9 @@ class Kantor:
         if j is None:
             return False
         kerja = {"konten": self.buat_konten, "kartu_produk": self.kartu_produk, "kartu_konten": self.kartu_konten,
-                 "usul": self.usul, "klip": lambda d: video.tulis(d["klip"], self._tanya), "cek_klip": lambda d: video.periksa(d["klip"], self._lihat), "kirim_klip": self.kirim_klip, "paket": self.paket, "mingguan": self.mingguan, "jadwal": self.jadwal, "lapor": lambda d: self.kirim(d.get("topik", "laporan"), d["teks"])}[j["jenis"]]
+                 "usul": self.usul, "klip": lambda d: video.tulis(d["klip"], self._tanya), "cek_klip": lambda d: video.periksa(d["klip"], self._lihat), "kirim_klip": self.kirim_klip,
+                 "harian_tulis": lambda d: harian.tulis(d["harian"], self._tanya, sys.modules[__name__]), "harian_video": lambda d: harian.bikin(d["harian"], [k for k in (self.kunci("GEMINI_API_KEY"), self.kunci("GEMINI_API_KEY_2")) if k]),
+                 "harian_kartu": self.kartu_harian, "harian_paket": self.paket_harian, "posting": lambda d: posting.kerjakan(d, self.kirim), "paket": self.paket, "mingguan": self.mingguan, "jadwal": self.jadwal, "lapor": lambda d: self.kirim(d.get("topik", "laporan"), d["teks"])}[j["jenis"]]
         try:
             kerja(json.loads(j["data"]))
         except Ragu as e:

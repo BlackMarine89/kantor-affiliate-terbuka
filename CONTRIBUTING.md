@@ -18,7 +18,7 @@ Pemilik meninjau setiap perubahan. Yang digabung di sini tidak otomatis terpasan
 
 ## Batas yang dijaga
 
-- Manusia yang menyetujui produk dan konten, dan manusia yang memposting.
+- Manusia yang menyetujui produk dan konten, dan tidak ada yang diposting tanpa persetujuan itu. Konten produk diposting manusia.
 - Tidak ada testimoni buatan, akun palsu, komentar atau DM massal, atau pengambilan data yang melanggar aturan marketplace.
 - Tanpa pustaka tambahan, dan tetap berjalan di Python 3.9.
 
