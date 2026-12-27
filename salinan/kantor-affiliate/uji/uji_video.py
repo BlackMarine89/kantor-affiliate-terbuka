@@ -71,7 +71,7 @@ class Video(unittest.TestCase):
         self.assertEqual(ukur, "h264,1080,1920,yuv420p"); s = json.loads((self.wgp / "app/setelan.json").read_text()); self.assertEqual((s["prompt"], s["resolution"]), (R["prompt"], "480x832"))
         self.assertFalse(list(video.folder().glob("kerja-*"))); self.assertFalse(video.putaran()); self.layani(f)
     def layani(self, f):
-        sys.path.insert(0, str(Path(video.__file__).parent)); import dasbor; dasbor.riset.siapkan(); dasbor.obrolan.siapkan()
+        sys.path.insert(0, str(Path(video.__file__).parent)); import dasbor; dasbor.riset.siapkan(); dasbor.obrolan.siapkan(); dasbor.posting.siapkan()
         isi = f.read_bytes(); s = dasbor.ThreadingHTTPServer(("127.0.0.1", 0), dasbor.Layanan); dasbor.PORT = s.server_port; threading.Thread(target=s.serve_forever, daemon=True).start()
         def m(j, h={}, metode="GET", b=None):
             c = http.client.HTTPConnection("127.0.0.1", s.server_port, timeout=10); c.request(metode, j, b, {"Host": f"127.0.0.1:{s.server_port}"} | h); r = c.getresponse(); return r.status, r.read(), r.headers

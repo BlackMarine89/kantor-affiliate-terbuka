@@ -25,6 +25,7 @@ import hp  # noqa: E402
 import inti  # noqa: E402
 import obrolan  # noqa: E402
 import perbaikan  # noqa: E402
+import posting  # noqa: E402
 import riset  # noqa: E402
 import shopee  # noqa: E402
 import video  # noqa: E402
@@ -238,6 +239,17 @@ def isi_klip() -> str:
     return f'<div class="galeri">{"".join(isi)}</div>' if isi else '<p class="r">Belum ada video. Video yang selesai dibuat tampil di sini dan di Telegram.</p>'
 
 
+STATUS_POSTING = {"antri": "antre", "jalan": "sedang diposting", "ditekan": "sudah ditekan, belum dipastikan", "tayang": "tayang", "gagal": "gagal"}
+
+
+def hasil_posting() -> dict[int, dict[str, dict]]:
+    with inti.buka() as db:
+        keluar: dict[int, dict[str, dict]] = {}
+        for x in db.execute("SELECT harian_id,app,status,keterangan,waktu FROM posting ORDER BY waktu"):
+            keluar.setdefault(x["harian_id"], {})[x["app"]] = dict(x)
+    return keluar
+
+
 def hidup() -> str:
     b, k, sehat = inti.papan(), inti.kinerja(), kesehatan()
     st = {n: s for n, s, _ in sehat}
@@ -247,12 +259,16 @@ def hidup() -> str:
     antri = [j["kunci"].split(":")[1] for j in tulis if j["status"] == "antri"]
     P = {s: [p for p in b["produk"] if p["status"] == s] for s in ("baru", "menunggu", "disetujui")}
     K = {s: [c for c in b["konten"] if c["status"] == s] for s in ("ditahan", "menunggu", "disetujui", "tayang")}
+    hr = harian.daftar(1000)
+    H = {s: [h for h in hr if h["status"] == s] for s in ("menulis", "video", "ditahan", "menunggu", "disetujui", "tayang")}
+    pos, atp = hasil_posting(), posting.setelan()
+    app_nama = lambda h, a: "Instagram (ikut ke Facebook)" if a == "instagram" and h["jenis"] != "produk" and atp.get("facebook", {}).get("nyala") else posting.NAMA.get(a, a)
     pesanan = sum(t["pesanan"] for t in k["total"])
     mati = ("gagal", "berhenti")
     agen = [("Koordinator", *(("ok", "siap") if bot else mati), "Menjawab di topik General"),
             ("Riset", *(("ok", "siap") if bot else mati), f"{len(P['baru'])} produk belum diajukan"),
-            ("Konten", *(mati if not kerja else ("awas", "menulis " + ", ".join(jalan)) if jalan else ("ok", "siap")), f"{len(antri)} dalam antrean"),
-            ("Pemeriksa", *(mati if not kerja else ("ok", "siap")), f"{len(K['ditahan'])} konten ditahan"),
+            ("Konten", *(mati if not kerja else ("awas", "mengerjakan " + ", ".join(jalan + [f"C{h['id']}" for h in H["menulis"] + H["video"]])) if jalan or H["menulis"] or H["video"] else ("ok", "siap")), f"{len(antri)} dalam antrean"),
+            ("Pemeriksa", *(mati if not kerja else ("ok", "siap")), f"{len(K['ditahan']) + len(H['ditahan'])} konten ditahan"),
             ("Analis", *(("ok", "siap") if bot else mati), f"{pesanan} pesanan tercatat")]
     tim = "".join(f'<div><b>{n}</b><p class="st {c}">{e(s)}</p><p class="r s">{e(d)}</p></div>' for n, c, s, d in agen)
 
@@ -262,10 +278,13 @@ def hidup() -> str:
 
     def kk(c):
         return f'<div class="item"><b>K{c["id"]}</b> {tautan(c["url_post"], c["hook"])}<p class="r s">{logo(c["marketplace"])}{e(c["nama"])} · versi {c["versi"]}</p></div>'
+
+    def kh(h, kelas="item"):
+        return f'<div class="{kelas}"><b>C{h["id"]}</b> {tautan(h["url_post"], harian.sebut(h))}<p class="r s">{harian.NAMA[h["jenis"]]}</p></div>'
     ditulis = [p for p in P["disetujui"] if f"P{p['id']}" in jalan + antri]
-    kolom = [("Riset", [kp(p) for p in P["baru"]]), ("Produk menunggu", [kp(p) for p in P["menunggu"]]), ("Sedang ditulis", [kp(p) for p in ditulis]),
-             ("Konten menunggu", [kk(c) for c in K["menunggu"]] + [kk(c).replace('class="item"', 'class="item awas"', 1) for c in K["ditahan"]]),
-             ("Siap diposting", [kk(c) for c in K["disetujui"]]), ("Tayang", [kk(c) for c in K["tayang"]])]
+    kolom = [("Riset", [kp(p) for p in P["baru"]]), ("Produk menunggu", [kp(p) for p in P["menunggu"]]), ("Sedang dibuat", [kp(p) for p in ditulis] + [kh(h) for h in H["menulis"] + H["video"]]),
+             ("Konten menunggu", [kk(c) for c in K["menunggu"]] + [kk(c).replace('class="item"', 'class="item awas"', 1) for c in K["ditahan"]] + [kh(h) for h in H["menunggu"]] + [kh(h, "item awas") for h in H["ditahan"]]),
+             ("Siap diposting", [kk(c) for c in K["disetujui"]] + [kh(h) for h in H["disetujui"]]), ("Tayang", [kk(c) for c in K["tayang"]] + [kh(h) for h in H["tayang"]])]
     alur = "".join(f'<div><h3>{n}</h3><p class="jml">{len(i)}</p>{"".join(i[:8])}{f"<p class=r>dan {len(i) - 8} lagi</p>" if len(i) > 8 else ""}</div>' for n, i in kolom)
     tunggu = [[f"P{p['id']}", e(p["nama"]), f"/setuju P{p['id']} atau /tolak P{p['id']} alasan"] for p in P["menunggu"]] + \
              [[f"K{c['id']}", e(c["hook"]), f"/setuju K{c['id']} atau /revisi K{c['id']} catatan"] for c in K["menunggu"]] + \
@@ -275,7 +294,6 @@ def hidup() -> str:
         f'<h3>Naskah</h3><pre>{e(c["naskah"])}</pre><h3>Caption</h3><pre>{e(c["caption"])}</pre><h3>Gambar</h3><p>{e(", ".join(json.loads(c["gambar"])))}</p>'
         + (f'<h3>Masalah dari pemeriksa</h3><pre>{e(c["catatan_internal"])}</pre>' if c["catatan_internal"] else "") + f'<p class="r s">Ditulis {e(c["model"])}</p></details>'
         for c in b["konten"]) or '<p class="r">Belum ada konten. Konten ditulis setelah produk disetujui.</p>'
-    hr = harian.daftar(40)
     tunggu += [[f"C{h['id']}", e(harian.sebut(h)) + (' <span class="awas">ditahan pemeriksa</span>' if h["status"] == "ditahan" else ""), f"/setuju C{h['id']} atau /revisi C{h['id']} catatan" if h["status"] == "menunggu" else f"/revisi C{h['id']} catatan atau /tolak C{h['id']} alasan"] for h in hr if h["status"] in ("menunggu", "ditahan")]
     wh = {"menunggu": "awas", "ditahan": "gagal", "menulis": "awas", "video": "awas", "disetujui": "ok", "tayang": "ok"}
     isi_harian = "".join(
@@ -283,22 +301,26 @@ def hidup() -> str:
         + (f'<p class="r">{e(h["keterangan"])}</p>' if h["keterangan"] else "") + f'<h3>Narasi</h3><pre>{e(chr(10).join(a["narasi"] for a in json.loads(h["adegan"])))}</pre><h3>Caption</h3><pre id="hc{h["id"]}">{e(h["caption"])}</pre><div class="baris"><button class="kedua" data-salin="hc{h["id"]}">Salin caption</button></div>'
         + ("<h3>Fakta dan sumbernya</h3>" + "".join(f'<div class="item">{e(f["isi"])} {tautan(f["url"], urlsplit(f["url"]).hostname)}</div>' for f in json.loads(h["fakta"])) if h["fakta"] != "[]" else "")
         + (f'<h3>Masalah dari pemeriksa</h3><pre>{e(h["catatan_internal"])}</pre>' if h["catatan_internal"] else "") + (f'<p class="r s">Ditulis {e(h["model"])}</p>' if h["model"] else "") + "</details>"
-        for h in hr) or '<p class="r">Belum ada. Konten pertama dibuat sesuai jadwal, atau kirim /harian ilmu di Telegram.</p>'
+        for h in hr[:40]) or '<p class="r">Belum ada. Konten pertama dibuat sesuai jadwal, atau kirim /harian ilmu di Telegram.</p>'
     minggu = tabel(["Hari", "Jenis"], [[h + (" (hari ini)" if i == datetime.now().weekday() else ""), harian.NAMA[j]] for i, (h, j) in enumerate(zip(inti.HARI, harian.RENCANA))], "")
     layanan = "".join(f'<div class="item"><span class="st {s}">{e(n)}</span><span class="r"> · {e(d)}</span></div>' for n, s, d in sehat)
     bermasalah = [[e(j["kunci"]), e(j["status"].replace("_", " ")), j["coba"], e(j["galat"])] for j in b["pekerjaan"]]
     # ----- ringkasan -----
-    sibuk = [f'<div class="item st awas">Agen Konten menulis untuk {e(x)}</div>' for x in jalan] + [f'<div class="item st">Antre ditulis: {e(x)}</div>' for x in antri]
+    sibuk = [f'<div class="item st awas">Agen Konten menulis untuk {e(x)}</div>' for x in jalan] + [f'<div class="item st">Antre ditulis: {e(x)}</div>' for x in antri] + \
+            [f'<div class="item st awas">{"Menulis" if h["status"] == "menulis" else "Membuat video"} C{h["id"]}</div>' for h in H["menulis"] + H["video"]] + \
+            [f'<div class="item st awas">HP memposting C{i} ke {posting.NAMA.get(a, a)}</div>' for i, d in pos.items() for a, x in d.items() if x["status"] == "jalan"]
     catatan = [(p["dibuat"], "riset", f"<b>P{p['id']} dicatat</b> · {e(p['nama'])}") for p in b["produk"]] + \
               [(c["dibuat"], "konten", f"<b>K{c['id']} ditulis</b> · {e(c['hook'])}") for c in b["konten"]] + \
+              [(h["dibuat"], "konten", f"<b>C{h['id']} dibuat</b> · {e(harian.sebut(h))}") for h in hr] + \
+              [(x["waktu"], "HP", f"<b>C{i} {posting.NAMA.get(a, a)}</b> · {e(STATUS_POSTING.get(x['status'], x['status']))}") for i, d in pos.items() for a, x in d.items()] + \
               [(d["waktu"], e(d["oleh_nama"]), f"<b>{e(d['kunci'])} {e(d['putusan'])}</b>" + (f" · {e(d['alasan'])}" if d["alasan"] else "")) for d in b["keputusan"]]
     catatan.sort(key=lambda x: datetime.fromisoformat(x[0]), reverse=True)
     kegiatan = "".join(f'<div class="item"><span class="tag">{o}</span> {i} <span class="r s">{lalu(w)}</span></div>' for w, o, i in catatan[:5]) or '<p class="r">Belum ada aktivitas. Kirim link produk di topik Riset Produk untuk memulai.</p>'
     sehari = lambda daftar, kolom: sum(time.time() - datetime.fromisoformat(x[kolom]).timestamp() < 86400 for x in daftar)
     angka = "".join(f"<div><h3>{n}</h3><b>{v}</b><p class='r s'>{d}</p></div>" for n, v, d in [
-        ("Produk masuk", sehari(b["produk"], "dibuat"), "24 jam terakhir"), ("Konten ditulis", sehari(b["konten"], "dibuat"), "24 jam terakhir"),
-        ("Keputusan", sehari(b["keputusan"], "waktu"), "24 jam terakhir"), ("Siap diposting", len(K["disetujui"]), "saat ini"),
-        ("Tayang", len(K["tayang"]), "total"), ("Komisi", inti.rp(sum(t["komisi"] for t in k["total"])), f"{pesanan} pesanan, total")])
+        ("Produk masuk", sehari(b["produk"], "dibuat"), "24 jam terakhir"), ("Konten dibuat", sehari(b["konten"], "dibuat") + sehari(hr, "dibuat"), "24 jam terakhir"),
+        ("Keputusan", sehari(b["keputusan"], "waktu"), "24 jam terakhir"), ("Siap diposting", len(K["disetujui"]) + len(H["disetujui"]), "saat ini"),
+        ("Tayang", len(K["tayang"]) + len(H["tayang"]), "total"), ("Komisi", inti.rp(sum(t["komisi"] for t in k["total"])), f"{pesanan} pesanan, total")])
     perlu = [f'<div class="item st {s}">{e(n)}: {e(d)}</div>' for n, s, d in sehat if s != "ok"]
     keputusan = tabel(["Kode", "Isi", "Perintah di topik Persetujuan"], tunggu, "Tidak ada yang menunggu.")
     riwayat = tabel(["Kode", "Putusan", "Oleh", "Waktu"], [[e(d["kunci"]), e(d["putusan"]) + (f'<p class="r s">{e(d["alasan"])}</p>' if d["alasan"] else ""), e(d["oleh_nama"]), e(d["waktu"][:16].replace("T", " "))] for d in b["keputusan"][:10]], "Belum ada keputusan.")
@@ -311,26 +333,37 @@ def hidup() -> str:
     jadwal = tabel(["Jam", "Tugas", "Status"], [[f"{j:02d}.00", f"<b>{e(n)}</b><p class='r s'>{e(d)}</p>", f'<span class="st {warna.get(s, "r")}">{e(s)}</span>'] for j, n, d, s in inti.jadwal_hari_ini(datetime.now())], "")
     ide = tabel(["Ide", "Kata kunci", "Alasan", "Tanggal"], [[f"<b>{e(u['nama'])}</b><p class='r s'>{e(u['ide_video'])}</p>", e(u["kata_kunci"]), e(u["alasan"]), e(u["dibuat"][:10])] for u in inti.usulan_terbaru()], "Belum ada ide. Agen Riset mengirimnya tiap hari sesuai jadwal.")
     corong = "".join(f"<div><h3>{n}</h3><b>{v}</b><p class='r s'>{d}</p></div>" for n, v, d in [
-        ("Produk dicatat", len(b["produk"]), "bahan awal"), ("Produk disetujui", len(P["disetujui"]), "boleh dibuat konten"), ("Konten ditulis", len(b["konten"]), "semua versi"),
-        ("Konten tayang", len(K["tayang"]), "sudah diposting"), ("Pesanan", pesanan, "tercatat"), ("Komisi", inti.rp(sum(t["komisi"] for t in k["total"])), "tercatat")])
+        ("Produk dicatat", len(b["produk"]), "bahan awal"), ("Produk disetujui", len(P["disetujui"]), "boleh dibuat konten"), ("Konten dibuat", len(b["konten"]) + len(hr), "semua versi"),
+        ("Konten tayang", len(K["tayang"]) + len(H["tayang"]), "sudah diposting"), ("Pesanan", pesanan, "tercatat"), ("Komisi", inti.rp(sum(t["komisi"] for t in k["total"])), "tercatat")])
     pasar = []
     for x, n in inti.NAMA_PASAR.items():
         j, u = sum(t["pesanan"] for t in k["total"] if t["marketplace"] == x), sum(t["komisi"] for t in k["total"] if t["marketplace"] == x)
-        pasar.append([logo(x) + n, sum(p["marketplace"] == x for p in b["produk"]), sum(c["marketplace"] == x for c in K["tayang"]), j, inti.rp(u), inti.rp(u // j) if j else "belum ada data"])
+        pasar.append([logo(x) + n, sum(p["marketplace"] == x for p in b["produk"]), sum(c["marketplace"] == x for c in K["tayang"]) + sum(h["marketplace"] == x for h in H["tayang"]), j, inti.rp(u), inti.rp(u // j) if j else "belum ada data"])
+
+    def cara(h):
+        ke = posting.tujuan(atp, h) if atp["nyala"] else []
+        return f"HP mempostingnya ke {' dan '.join(app_nama(h, a) for a in ke)}. Hasilnya ada di kartu Posting lewat HP." if ke else f"Posting otomatis tidak menyala untuk konten ini. Unduh videonya di bawah, posting, lalu kirim /tayang C{h['id']} link di Telegram."
     siap = "".join(
         f'<details id="s{c["id"]}"><summary><b>K{c["id"]}</b> {e(c["hook"])} <span class="r s">{logo(c["marketplace"])}{e(c["nama"])}</span></summary>'
         f'<h3>Caption</h3><pre id="cp{c["id"]}">{e(c["caption"])}</pre><h3>Naskah</h3><pre>{e(c["naskah"])}</pre>'
         f'<div class="baris"><button class="kedua" data-salin="cp{c["id"]}">Salin caption</button><button class="kedua" data-video="K{c["id"]}">Buat klip suasana</button></div>'
         f'<p class="r s">Setelah posting, kirim /tayang K{c["id"]} link di Telegram.</p></details>' for c in K["disetujui"]) + "".join(
         f'<details id="sc{h["id"]}"><summary><b>C{h["id"]}</b> {e(harian.sebut(h))} <span class="r s">{harian.NAMA[h["jenis"]]}</span></summary><h3>Caption</h3><pre id="cs{h["id"]}">{e(h["caption"])}</pre>'
-        f'<div class="baris"><button class="kedua" data-salin="cs{h["id"]}">Salin caption</button></div><p class="r s">Unduh videonya di bawah. Setelah posting, kirim /tayang C{h["id"]} link di Telegram.</p></details>' for h in hr if h["status"] == "disetujui") or '<p class="r">Belum ada. Konten yang disetujui di Telegram muncul di sini, lengkap dengan caption dan naskahnya.</p>'
+        f'<div class="baris"><button class="kedua" data-salin="cs{h["id"]}">Salin caption</button></div><p class="r s">{cara(h)}</p></details>' for h in H["disetujui"]) or '<p class="r">Belum ada. Konten yang disetujui di Telegram muncul di sini, lengkap dengan caption dan naskahnya.</p>'
+    wp = {"tayang": "ok", "gagal": "gagal"}
+    lewat_hp = tabel(["Kode", "Aplikasi", "Hasil", "Waktu"], [[f"C{h['id']}", app_nama(h, a), f'<span class="st {wp.get(x["status"], "awas")}">{e(STATUS_POSTING.get(x["status"], x["status"]))}</span>' + (f'<p class="r s">{e(x["keterangan"])}</p>' if x["keterangan"] else ""), lalu(x["waktu"])] for h in hr for a, x in pos.get(h["id"], {}).items()], "Belum ada. Setelah /setuju, hasil tiap aplikasi tampil di sini.")
+    fb = atp.get("facebook", {})
+    aturan = tabel(["Jenis", "Diposting ke", "Oleh"], [
+        ["Produk (kode C)", "Facebook, dengan link komisi" if fb.get("nyala") else "Facebook sedang mati", "HP, setelah /setuju"],
+        ["Pengetahuan, mitos, cerita (kode C)", " dan ".join(app_nama({"jenis": "ilmu"}, a) for a in atp["akun"]) or "belum ada akun", "HP, setelah /setuju"],
+        ["Rekaman sendiri (kode K)", "pilihan Anda", "orang, lalu /tayang"]], "")
     kv = {"selesai": "ok", "gagal": "gagal", "jalan": "awas", "menulis": "awas", "antri": "awas"}
     proses = tabel(["Kode", "Video", "Status"], [[f"V{v['id']}", e(v["judul"] or v["arahan"] or f"untuk K{v['konten_id']}") + f'<p class="r s">diminta {e(v["oleh_nama"])}</p>' + (f'<p class="r s">{e(v["galat"])}</p>' if v["galat"] else ""),
                     f'<span class="st {kv.get(v["status"], "r")}">{e(video.NAMA[v["status"]])}</span>' + (f'<p class="r s">{e(v["maju"])}</p>' if v["maju"] and v["status"] in ("antri", "jalan") else f'<p class="r s">{v["lama"] / 60:.0f} menit</p>' if v["lama"] else "")] for v in video.daftar(8)], "Belum ada permintaan video.")
     mv = video.keadaan()
     return (f'<div data-tunggu="{len(tunggu)}">'
             + kartu("ringkas", "Sedang bekerja di kantor", f'<div class="dua"><div><h3>Aktif saat ini</h3>{"".join(sibuk) or "<p class=r>Tidak ada yang sedang dikerjakan.</p>"}</div><div><h3>Aktivitas terbaru</h3>{kegiatan}</div></div>',
-                    "Kantor bekerja" if jalan else "Kantor siap" if bot and kerja else "Kantor berhenti")
+                    "Kantor bekerja" if jalan or H["menulis"] or H["video"] else "Kantor siap" if bot and kerja else "Kantor berhenti")
             + kartu("ringkas", "Status kantor", f'<div class="angka">{angka}</div>')
             + kartu("ringkas", "Menunggu keputusan Anda", keputusan, "Diputuskan di Telegram oleh Pemilik atau Rekan")
             + kartu("ringkas", "Jadwal hari ini", jadwal, "Ubah di Telegram dengan /atur")
@@ -348,7 +381,8 @@ def hidup() -> str:
             + kartu("konten", "Konten harian", isi_harian, "Klik judul untuk membaca narasi, caption, dan sumbernya. Videonya ada di tab Sosial media")
             + kartu("konten", "Rencana mingguan", minggu, "Satu video animasi bernarasi per hari")
             + kartu("konten", "Isi konten", isi_konten, "Klik judul untuk membaca naskah dan caption")
-            + kartu("sosmed", "Siap diposting", siap, "Anda yang memposting")
+            + kartu("sosmed", "Siap diposting", siap, "Kode C diposting HP, kode K diposting orang")
+            + kartu("sosmed", "Posting lewat HP", f'<p class="st {"ok" if atp["nyala"] else "awas"}">Posting otomatis {"menyala" if atp["nyala"] else "mati"}</p>' + aturan + lewat_hp, "Ubah di Telegram dengan /hp posting")
             + kartu("sosmed", "Proses video", f'<p class="st {mv[0]}">{e(mv[1])}</p>' + proses, "Satu video dikerjakan setiap kali")
             + kartu("sistem", "Setelan kantor", tabel(["Setelan", "Isi"], [["Konten baru per hari", e(f"maksimal {st.get('jumlah', inti.PER_HARI)}")], ["Gaya konten", e(st.get("gaya", "bawaan"))], ["Topik riset mingguan", e(st.get("topik", "bawaan"))]], ""), "Ubah di Telegram dengan /atur")
             + kartu("sistem", "Perubahan setelan", tabel(["Perubahan", "Oleh", "Waktu"], [[e(x["isi"]), e(x["oleh"]), e(x["waktu"][:16].replace("T", " "))] for x in atur.riwayat()], "Belum ada perubahan."))
@@ -362,14 +396,14 @@ def hidup() -> str:
 def halaman() -> str:
     nav = "".join(f'<a href="#{x}">{e(n)}{"<span id=lencana></span>" if x == "ringkas" else ""}</a>' for x, n in TAB)
     return f"""<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Kantor Affiliate</title><script>try{{if(localStorage.tema)document.documentElement.dataset.tema=localStorage.tema}}catch{{}}</script><style>{GAYA}</style></head><body><main>
-<header class="hero"><div><div class="merek"><div class="logo" role="img" aria-label="TikTok dan Shopee"><span>{logo("tiktok", "")}</span><span>{logo("shopee", "")}</span></div><h1>Kantor Affiliate</h1></div><p>Lima agen menyiapkan produk dan konten. Anda memutuskan yang tayang.</p></div>
+<header class="hero"><div><div class="merek"><div class="logo" role="img" aria-label="TikTok dan Shopee"><span>{logo("tiktok", "")}</span><span>{logo("shopee", "")}</span></div><h1>Kantor Affiliate</h1></div><p>Lima agen menyiapkan produk dan konten. Anda menyetujui, HP memposting.</p></div>
 <div class="alat"><span id="segar" role="status">Diperbarui tiap 10 detik</span><button id="ulang">Muat ulang</button><button id="tema" aria-label="Ganti tampilan terang atau gelap">◐</button></div></header>
 <nav aria-label="Bagian dashboard">{nav}</nav>
 <section class="k" data-p="riset"><div class="kh"><h2>Riset pasar dan marketing</h2></div><form id="riset"><label for="topik" class="r">Topik riset</label><div class="baris"><input id="topik" name="t" maxlength="200" placeholder="Misalnya: alat dapur murah yang ramai di TikTok Shop" required><button name="k">Riset sekarang</button></div>
 <p class="saran">{"".join(f'<button type="button" class="tag">{x}</button>' for x in SARAN)}</p></form><div class="baris"><button id="rencana" class="kedua">Buat rencana 7 hari</button><span class="r s">Memakai produk, konten, ide, dan riset terbaru kantor.</span></div><p id="pesanriset" role="status"></p></section>
 <section class="k" data-p="hp"><div class="kh"><h2>Layar HP</h2><button class="tb" id="lihat" aria-pressed="false">Tampilkan layar</button></div><p id="ketlayar" class="r" role="status">Layar diambil hanya selama ditampilkan. Hanya bisa dilihat, tidak bisa disentuh.</p><img id="gambarlayar" alt="Layar HP Samsung saat ini" hidden></section>
 <section class="k" data-p="sosmed"><div class="kh"><h2>Buat video suasana</h2><span class="r s">Dibuat di Mac ini dengan LTX, cadangan WanGP. Morph diperiksa otomatis</span></div><form id="buatvideo"><label for="adegan" class="r">Adegan yang diinginkan</label><div class="baris"><input id="adegan" name="v" minlength="10" maxlength="400" placeholder="Misalnya: hujan sore di teras rumah, kopi mengepul di meja" required><button name="k">Buat video</button></div></form>
-<p class="r s">Klip sekitar 5 detik tanpa suara, untuk pembuka atau sisipan. AI tidak mengenal produk aslinya, jadi produk tetap perlu direkam sendiri. Nyalakan label konten AI saat memposting.</p><p id="pesanvideo" role="status"></p></section>
+<p class="r s">Klip sekitar 5 detik tanpa suara, untuk pembuka atau sisipan. AI tidak mengenal produk aslinya. Untuk video produk dengan foto asli, kirim /harian produk di Telegram. Nyalakan label konten AI saat memposting.</p><p id="pesanvideo" role="status"></p></section>
 <div id="hidup">{hidup()}</div>
 <section class="k" data-p="sosmed"><div class="kh"><h2>Hasil video</h2></div><div id="klip">{isi_klip()}</div></section>
 <section class="k" data-p="chat"><div class="kh"><h2>Chat Hermes</h2><button class="tb" id="baru">Mulai percakapan baru</button></div><div id="obrolan" tabindex="0" role="log" aria-label="Percakapan dengan Hermes"></div>
@@ -517,5 +551,6 @@ if __name__ == "__main__":
     inti.siapkan()
     obrolan.siapkan()
     riset.siapkan()
+    posting.siapkan()
     threading.Thread(target=pintu_tailscale, daemon=True).start()
     ThreadingHTTPServer(("127.0.0.1", PORT), Layanan).serve_forever()
