@@ -34,6 +34,36 @@ class Uji(unittest.TestCase):
             self.assertIn("<h3>Tayang</h3><b>1</b>", h); self.assertIn("<h3>Konten dibuat</h3><b>3</b>", h)
         finally:
             with inti.ubah() as db: db.execute("DELETE FROM posting"); db.execute("DELETE FROM harian WHERE id>900"); db.execute("DELETE FROM setelan WHERE kunci='posting'")
+    def test_tombol_keputusan(self):
+        import http.client, threading
+        from unittest import mock
+        daftar = inti.rumah() / "penyetuju.json"
+        with inti.ubah() as db:
+            for i, st in ((911, "menunggu"), (912, "menunggu"), (913, "ditahan")): db.execute("INSERT INTO harian(id,jenis,topik,judul,status,dibuat) VALUES(?,'mitos','t','Judul \"x\"',?,?)", (i, st, inti.kini()))
+        srv = dasbor.ThreadingHTTPServer(("127.0.0.1", 0), dasbor.Layanan); dasbor.PORT = srv.server_port; threading.Thread(target=srv.serve_forever, daemon=True).start()
+        def kirim(isi, h={"X-Kantor": "1"}, tuan=None):
+            c = http.client.HTTPConnection("127.0.0.1", srv.server_port, timeout=10); c.request("POST", "/putuskan", isi if isinstance(isi, str) else json.dumps(isi), {"Host": tuan or f"127.0.0.1:{srv.server_port}"} | h); x = c.getresponse(); return x.status, x.read().decode()
+        status = lambda i: dasbor.harian.ambil(i)["status"]
+        siapa = lambda login: mock.patch.object(dasbor, "jalankan", return_value=json.dumps({"UserProfile": {"LoginName": login}}) if login else "")
+        try:
+            h = dasbor.hidup(); self.assertIn('data-putus="setuju" data-kode="C911"', h); self.assertNotIn('data-putus="setuju" data-kode="C913"', h); self.assertIn('data-putus="revisi" data-kode="C913"', h)
+            setuju = {"kode": "C911", "putusan": "setuju"}
+            self.assertIn("tidak terdaftar", kirim(setuju)[1])  # belum ada daftar: semua ditolak
+            daftar.write_text(json.dumps({"akun": {"satu@x.id": {"id": "1", "nama": "Satu"}}, "mac_ini": {"id": "2", "nama": "Dua"}}))
+            self.assertEqual(kirim(setuju, {})[0], 403); self.assertEqual(kirim(setuju, tuan="jahat.id")[0], 403)
+            for x in ("", "[]", {"kode": "C911"}, {"kode": "X1", "putusan": "setuju"}, {"kode": "C911; DROP", "putusan": "setuju"}, {"kode": "C911", "putusan": "tayang"}, {"kode": 5, "putusan": "setuju"}): kirim(x)
+            self.assertIn("perlu diubah", kirim({"kode": "C911", "putusan": "revisi"})[1]); self.assertEqual(status(911), "menunggu")
+            for login in ("hp@x.id", ""):  # HP kantor, server, atau Tailscale mati
+                with siapa(login), self.assertRaisesRegex(inti.Salah, "tidak terdaftar"): dasbor.putuskan(json.dumps(setuju), "100.1.1.9", "100.1.1.1")
+            self.assertEqual(status(911), "menunggu")
+            with siapa("Satu@X.id"): self.assertEqual(dasbor.pemutus("100.1.1.2", "100.1.1.1"), ("1", "Satu"))
+            self.assertEqual(dasbor.pemutus("100.1.1.1", "100.1.1.1"), ("2", "Dua"))
+            self.assertIn("disetujui oleh Dua", kirim(setuju)[1]); self.assertEqual(status(911), "disetujui"); self.assertIn("tidak sedang menunggu", kirim(setuju)[1])
+            self.assertIn("Versi barunya", kirim({"kode": "C912", "putusan": "revisi", "alasan": "lebih singkat"})[1]); self.assertIn("tidak sedang menunggu", kirim({"kode": "C913", "putusan": "setuju"})[1])
+            self.assertIn("ditolak", kirim({"kode": "C913", "putusan": "tolak"})[1])
+        finally:
+            srv.shutdown(); daftar.unlink(missing_ok=True)
+            with inti.ubah() as db: db.execute("DELETE FROM harian WHERE id>900"); db.execute("DELETE FROM pekerjaan"); db.execute("DELETE FROM keputusan")
     def test_tanpa_sumber_gagal(self):
         riset.tanya = lambda a, i: ("Laris sekali https://palsu.id", ""); riset.mulai("pasar", "dapur")
         self.assertEqual(self.tunggu("pasar")["status"], "gagal"); self.assertNotIn("Laris sekali", dasbor.hidup())
