@@ -329,7 +329,7 @@ def uji(baru: Path, awal: Path) -> str:
         salin(baru, kode)
         for f in (awal / "uji").glob("*.py"):
             shutil.copy(f, kode / "uji" / f.name)
-        env = {"HOME": str(Path(t).resolve()), "PATH": "/usr/bin:/bin", "TMPDIR": str(Path(t).resolve()), "LANG": "en_US.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "HERMES_HOME": str(Path(t).resolve() / "hermes")}
+        env = {"HOME": str(Path(t).resolve()), "PATH": "/usr/bin:/bin:/opt/homebrew/bin", "TMPDIR": str(Path(t).resolve()), "LANG": "en_US.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "HERMES_HOME": str(Path(t).resolve() / "hermes")}
         cek = "import ast,sys\nfor f in sys.argv[1:]: ast.parse(open(f,encoding='utf-8').read(),f)"  # tetap bisa dibaca Python 3.9 milik macOS
         r = jalankan("/usr/bin/python3", "-c", cek, *map(str, kode.glob("*.py")), batas=60, env=env)
         if r.returncode:

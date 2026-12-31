@@ -1,4 +1,4 @@
-import json, os, sys, tempfile, time, unittest
+import io, json, os, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -33,6 +33,16 @@ class Uji(unittest.TestCase):
     def test_panjang(self):
         teks = ("kata " * 2000).strip(); c.kirim(teks, 1); self.assertGreater(len(self.tg), 2); self.assertTrue(all(len(k["text"]) <= c.MAKS_TEKS for _, k in self.tg)); self.assertEqual(" ".join(k["text"].strip() for _, k in self.tg), teks); self.tg.clear(); c.kirim("x" * 8000, 1); self.assertEqual(len(self.tg), 3)
     def test_lampiran(self): c.terima(self.m(None, photo=[1], caption="lihat ini")); self.assertIn("lampiran", c.ambil()[0]["teks"])
+    def test_gambar_diteruskan(self):
+        class R(io.BytesIO):
+            def __enter__(self): return self
+            def __exit__(self, *a): pass
+        m = {"message_id": 77, "photo": [{"file_id": "kecil"}, {"file_id": "besar", "file_size": 9}]}
+        with mock.patch.object(c, "tg", return_value={"file_path": "photos/a.jpg"}) as t, mock.patch.object(c, "rahasia", return_value="x"), mock.patch.object(c.urllib.request, "urlopen", side_effect=lambda *a, **k: R(b"\xff\xd8isi")):
+            letak = c.simpan_gambar(m); self.assertEqual(t.call_args[1]["file_id"], "besar"); self.assertEqual(open(letak, "rb").read(), b"\xff\xd8isi")
+            self.assertEqual(c.simpan_gambar({"message_id": 78, "document": {"mime_type": "application/zip", "file_id": "z"}}), "")
+            self.assertEqual(c.simpan_gambar({"message_id": 79, "photo": [{"file_id": "a", "file_size": 20_000_000}]}), "")
+        with mock.patch.object(c, "tg", side_effect=RuntimeError("x")): self.assertEqual(c.simpan_gambar(m), "")
 class Token(unittest.TestCase):
     def test_tidak_bocor(self):
         with mock.patch.object(c, "rahasia", lambda n: "9:rahasia"), mock.patch.object(c.urllib.request, "urlopen", side_effect=OSError("https://api.telegram.org/bot9:rahasia/x")), self.assertRaises(RuntimeError) as e: c.tg("getMe")

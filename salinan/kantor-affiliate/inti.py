@@ -50,10 +50,11 @@ CREATE TABLE IF NOT EXISTS klip(
   adegan TEXT NOT NULL DEFAULT '', prompt TEXT NOT NULL DEFAULT '', maju TEXT NOT NULL DEFAULT '', galat TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL CHECK(status IN('menulis','antri','jalan','selesai','gagal','batal')), lama REAL, oleh_nama TEXT NOT NULL, waktu REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS harian(
-  id INTEGER PRIMARY KEY, jenis TEXT NOT NULL CHECK(jenis IN('cara','ilmu','mitos','cerita','produk')), topik TEXT NOT NULL DEFAULT '', judul TEXT NOT NULL DEFAULT '',
+  id INTEGER PRIMARY KEY, jenis TEXT NOT NULL, topik TEXT NOT NULL DEFAULT '', judul TEXT NOT NULL DEFAULT '',
   bagian INTEGER, versi INTEGER NOT NULL DEFAULT 1, produk_id INTEGER REFERENCES produk(id), adegan TEXT NOT NULL DEFAULT '[]', caption TEXT NOT NULL DEFAULT '', ringkasan TEXT NOT NULL DEFAULT '',
   fakta TEXT NOT NULL DEFAULT '[]', dari INTEGER, catatan_revisi TEXT NOT NULL DEFAULT '', keterangan TEXT NOT NULL DEFAULT '', catatan_internal TEXT NOT NULL DEFAULT '', model TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL CHECK(status IN('menulis','video','ditahan','menunggu','disetujui','ditolak','direvisi','tayang')), lama REAL, url_post TEXT, dibuat TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS ide_konten(id INTEGER PRIMARY KEY, jenis TEXT NOT NULL, judul TEXT NOT NULL, isi TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'baru', dibuat TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS perubahan(id INTEGER PRIMARY KEY, kunci TEXT NOT NULL, lama TEXT, baru TEXT, oleh_id TEXT NOT NULL, oleh_nama TEXT NOT NULL, waktu TEXT NOT NULL, batal INTEGER NOT NULL DEFAULT 0);
 """
 
@@ -108,6 +109,22 @@ def siapkan():
                 except sqlite3.OperationalError as e:  # layanan lain menambahkannya lebih dulu
                     if "duplicate column" not in str(e):
                         raise
+    _lepas_daftar_jenis()
+
+
+def _lepas_daftar_jenis():
+    """Basis data lama hanya menerima lima jenis konten harian. Tabelnya disalin sekali, isinya tetap."""
+    with ubah() as db:
+        lama = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='harian'").fetchone()[0]
+        if "CHECK(jenis IN(" not in lama:
+            return
+        baru = re.sub(r"\s*CHECK\(jenis IN\([^)]*\)\)", "", lama, count=1)
+        db.execute(re.sub(r"^CREATE TABLE\s+\"?harian\"?", "CREATE TABLE harian_baru", baru, count=1))
+        db.execute("INSERT INTO harian_baru SELECT * FROM harian")
+        if db.execute("SELECT COUNT(*) FROM harian").fetchone()[0] != db.execute("SELECT COUNT(*) FROM harian_baru").fetchone()[0]:
+            raise RuntimeError("salinan konten harian tidak lengkap")
+        db.execute("DROP TABLE harian")
+        db.execute("ALTER TABLE harian_baru RENAME TO harian")
 
 
 def kini() -> str:
@@ -253,7 +270,7 @@ def pulihkan_macet(batas: float = 1200):
     """Pekerjaan yang terputus. Pembuatan konten aman diulang; pengiriman pesan tidak, jadi hanya ditandai."""
     with ubah() as db:
         lama = time.time() - batas
-        db.execute("UPDATE pekerjaan SET status='antri' WHERE status='jalan' AND jenis IN('konten','usul','pilih_produk','mingguan','klip','cek_klip','harian_tulis','harian_video') AND coba<3 AND diubah<?", (lama,))
+        db.execute("UPDATE pekerjaan SET status='antri' WHERE status='jalan' AND jenis IN('konten','usul','pilih_produk','mingguan','klip','cek_klip','harian_tulis','harian_video','ide_konten') AND coba<3 AND diubah<?", (lama,))
         db.execute("UPDATE pekerjaan SET status='perlu_dicek',galat='terputus saat berjalan' WHERE status='jalan' AND diubah<?", (lama,))
 
 
@@ -486,7 +503,7 @@ def kinerja() -> dict:
 # ---------- Jadwal harian ----------
 
 # nama: (jam, judul, keterangan). Bila Mac mati pada jamnya, masih dikejar sampai TENGGANG jam kemudian.
-JADWAL = {"harian": (6, "Konten harian", "Satu video animasi bernarasi: pengetahuan, cerita bersambung, atau produk, ke topik Persetujuan"),
+JADWAL = {"harian": (6, "Konten harian", "Satu video, jenisnya berganti tiap hari: drama, FYI, tebakan, produk, dan lainnya, ke topik Persetujuan"),
           "lapor": (7, "Laporan pagi", "Ringkasan papan ke topik Laporan"),
           "mingguan": (7, "Riset dan rencana mingguan", "Tiap Senin: riset pasar dan rencana 7 hari, ringkasannya ke topik Laporan"),
           "riset": (8, "Ide produk", "Agen Riset mengirim 5 ide produk ke topik Riset Produk"),

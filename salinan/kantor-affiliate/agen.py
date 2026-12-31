@@ -20,6 +20,9 @@ PENULIS = {"provider": "gemini", "model": "gemini-3.5-flash-lite"}
 # Diuji 26 Des 2026: menandai semua klip rusak dan meloloskan semua klip bagus. Gemini meloloskan sebagian klip rusak, jadi tidak dipakai sebagai cadangannya.
 PEMERIKSA_KLIP = {"provider": "openrouter", "model": "deepseek/deepseek-v4.1-flash"}
 
+# Dibandingkan 28 Des 2026 dengan arah cerita yang sama: ceritanya paling lucu dan nyambung. Gemini menjadi cadangannya.
+PENULIS_DRAMA = {"provider": "openrouter", "model": "deepseek/deepseek-v4.1-flash"}
+
 SKEMA_KONTEN = {"type": "object", "additionalProperties": False, "required": ["hook", "naskah", "caption", "gambar"],
                 "properties": {"hook": {"type": "string"}, "naskah": {"type": "string"}, "caption": {"type": "string"},
                                "gambar": {"type": "array", "items": {"type": "string"}}}}
@@ -110,12 +113,14 @@ class Kantor:
         """Mengembalikan (hasil, model). Penulis memakai Gemini; bila gagal atau kuncinya kosong, memakai model utama."""
         pesan = [{"type": "text", "text": json.dumps(bahan, ensure_ascii=False)}]
         pilihan = [PENULIS] if penulis and (self.kunci("GEMINI_API_KEY") or self.kunci("GEMINI_API_KEY_2")) else []
+        if penulis == "drama" and self.kunci("OPENROUTER_API_KEY"):
+            pilihan.insert(0, PENULIS_DRAMA)
         galat = None
         for p in [*pilihan, {}]:
             try:
                 r = self.ctx.llm.complete_structured(instructions=aturan, input=pesan, json_schema=skema, schema_name=tujuan,
                                                      purpose=f"kantor.{tujuan}", timeout=240,
-                                                     max_tokens=6000 if p else 16000, **p)  # model utama memakai banyak token untuk berpikir dulu
+                                                     max_tokens=6000 if p is PENULIS else 28000 if p is PENULIS_DRAMA else 16000, **p)  # model utama memakai banyak token untuk berpikir dulu
                 if isinstance(r.parsed, dict) and all(k in r.parsed for k in skema["required"]):
                     return r.parsed, f"{r.provider}/{r.model}"
                 galat = RuntimeError("jawaban model tidak sesuai format")
@@ -331,7 +336,7 @@ class Kantor:
         kerja = {"konten": self.buat_konten, "kartu_produk": self.kartu_produk, "kartu_konten": self.kartu_konten,
                  "usul": self.usul, "klip": lambda d: video.tulis(d["klip"], self._tanya), "cek_klip": lambda d: video.periksa(d["klip"], self._lihat), "kirim_klip": self.kirim_klip,
                  "harian_tulis": lambda d: harian.tulis(d["harian"], self._tanya, sys.modules[__name__]), "harian_video": lambda d: harian.bikin(d["harian"], [k for k in (self.kunci("GEMINI_API_KEY"), self.kunci("GEMINI_API_KEY_2")) if k]),
-                 "harian_kartu": self.kartu_harian, "harian_paket": self.paket_harian, "posting": lambda d: posting.kerjakan(d, self.kirim), "pilih_produk": lambda d: shopee_hp.pilih(d, self._tanya, self.kirim), "paket": self.paket, "mingguan": self.mingguan, "jadwal": self.jadwal, "lapor": lambda d: self.kirim(d.get("topik", "laporan"), d["teks"])}[j["jenis"]]
+                 "ide_konten": lambda d: harian.buat_ide(self._tanya), "harian_kartu": self.kartu_harian, "harian_paket": self.paket_harian, "posting": lambda d: posting.kerjakan(d, self.kirim), "pilih_produk": lambda d: shopee_hp.pilih(d, self._tanya, self.kirim), "paket": self.paket, "mingguan": self.mingguan, "jadwal": self.jadwal, "lapor": lambda d: self.kirim(d.get("topik", "laporan"), d["teks"])}[j["jenis"]]
         try:
             kerja(json.loads(j["data"]))
         except Ragu as e:

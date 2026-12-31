@@ -50,11 +50,11 @@ def _gemini(model: str, isi: dict, kunci: list[str], batas: int = 150) -> dict:
     raise RuntimeError(galat)
 
 
-def ucapkan(narasi: list[str], kunci: list[str]) -> bytes:
+def ucapkan(narasi: list[str], kunci: list[str], penutur: str = PENUTUR) -> bytes:
     """-> berkas WAV mono 16 bit"""
     teks = "\n\n".join(narasi)  # hanya naskah: arahan gaya apa pun di sini ikut dibacakan di awal video
     d = _gemini(SUARA, {"contents": [{"parts": [{"text": teks}]}], "generationConfig": {"responseModalities": ["AUDIO"],
-                "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": PENUTUR}}}}}, kunci)["inlineData"]
+                "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": penutur}}}}}, kunci)["inlineData"]
     b = base64.b64decode(d["data"])
     if b[:4] == b"RIFF":
         return b
@@ -221,8 +221,8 @@ def susun(wav: bytes, adegan: list[dict], kerja: Path) -> tuple[list[dict], list
     return hasil, teks, round(t / CEPAT + 0.7, 3)
 
 
-def gambar(data: dict, terima, batas: float = BATAS_RENDER):
-    """Membuka animasi.html di Chrome tanpa jendela dengan profil sementara. terima(nama, jpeg) dipanggil berurutan."""
+def gambar(data: dict, terima, batas: float = BATAS_RENDER, halaman: bytes = b""):
+    """Membuka animasi.html, atau halaman lain yang diberikan, di Chrome tanpa jendela dengan profil sementara. terima(nama, jpeg) dipanggil berurutan."""
     selesai, galat = threading.Event(), []
 
     class P(http.server.BaseHTTPRequestHandler):
@@ -230,7 +230,7 @@ def gambar(data: dict, terima, batas: float = BATAS_RENDER):
             pass
 
         def do_GET(self):
-            b = {"/": HALAMAN.read_bytes, "/data": lambda: json.dumps(data).encode()}.get(self.path, lambda: b"")()
+            b = {"/": lambda: halaman or HALAMAN.read_bytes(), "/data": lambda: json.dumps(data).encode()}.get(self.path, lambda: b"")()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(b)))

@@ -3,12 +3,15 @@ from datetime import datetime
 from pathlib import Path
 from unittest import mock
 sys.path.insert(0, str(Path(__file__).parent))
-from uji_agen import HARIAN, LOLOS, LLM, agen, inti, kantor
+from uji_agen import HARIAN, LLM, agen, inti, kantor
 import os, tempfile
+LOLOS = {"penilaian": [{"nomor": i, "klaim_produk": "", "didukung_data": True, "masalah": ""} for i in range(1, 80)]}
 H, A, R = kantor.harian, sys.modules["kantor.animasi"], sys.modules["kantor.riset"]
 N = "Pernahkah kamu melihat tutup panci basah padahal tadi kering sekali"
 def info(**k): return {"narasi": N, "tata": "satu", "judul": ["TUTUP PANCI", "KOK BASAH?"], "benda": ["panci"], "teks": ["uap air"], "gerak": "diam", "partikel": "rapat", "tanda": "tidak"} | k
-def ilmu(**k): return {"judul": "Kenapa tutup panci basah?", "caption": "Ternyata ini sebabnya. #dapur", "adegan": [info() for _ in range(8)]} | k
+def kel(**k): return {"narasi": "Tutup panci basah padahal tadi kering sekali kata Bapak", "latar": "dapur", "waktu": "siang", "tokoh": [{"nama": "bapak", "ekspresi": "kaget", "sikap": "tunjuk"}], "benda": ["panci"], "letak": "meja", "kamera": "lebar", "efek": "tidak", "tulisan": ["KOK BASAH"], "ucapan": ""} | k
+def ilmu(**k): return {"rancangan": {}, "judul": "Kenapa tutup panci basah?", "caption": "Ternyata ini sebabnya. #dapur", "ringkasan": "Uap jadi embun.", "kalimat_kejutan": "", "adegan": [kel() for _ in range(11)]} | k
+def produk(**k): return {"judul": "Kenapa tutup panci basah?", "caption": "Ternyata ini sebabnya. #dapur", "adegan": [info() for _ in range(8)]} | k
 def cerita(**k): return {"judul": "Paket Salah Alamat", "caption": "Siapa pengirimnya? #cerita", "ringkasan": "Raka menerima paket.", "adegan": [{"narasi": N, "latar": "lorong", "tokoh": [{"nama": "Raka", "ekspresi": "kaget"}], "benda": ["paket"], "ucapan": "Hah?", "gerak": "diam"} for _ in range(8)]} | k
 FAKTA = {"topik": "Kenapa tutup panci basah?", "fakta": [{"isi": f"Uap air menjadi embun di tutup yang dingin {i}.", "url": u} for i, u in enumerate(("https://a.id/x", "https://b.org/y", "https://a.id/z"))]}
 BUKTI = "https://a.id/x https://b.org/y https://a.id/z"
@@ -19,7 +22,8 @@ class Uji(unittest.TestCase):
         self.k = agen.Kantor(types.SimpleNamespace(llm=self.llm), {"GEMINI_API_KEY": "x"}.get, {}.get)
         self.k.kirim = lambda t, x: self.kirim.append((t, x)); self.k.kirim_video = lambda t, f, x: self.kirim.append((t + "+video", x))
         self.riset = mock.patch.object(R, "tanya", return_value=(json.dumps(FAKTA), BUKTI)).start()
-        self.buat = mock.patch.object(A, "buat", side_effect=lambda ad, kaki, f, kunci, foto=(): (f.write_bytes(b"v"), 45.0)[1]).start(); self.addCleanup(mock.patch.stopall)
+        buat = lambda ad, kaki, f, kunci, foto=(), bibit=1: (f.write_bytes(b"v"), 45.0)[1]
+        self.buat = mock.patch.object(A, "buat", side_effect=buat).start(); mock.patch.object(sys.modules["kantor.drama"], "buat", self.buat).start(); self.addCleanup(mock.patch.stopall)
     def tearDown(self): self.t.cleanup()
     def orang(self, c, raw, uid="1"):
         f = {"harian": kantor._perintah(H.perintah), "tayang": kantor._perintah(kantor._tayang)}.get(c) or kantor._putus(c)
@@ -33,7 +37,7 @@ class Uji(unittest.TestCase):
         self.llm.antre = [SAH, ilmu(), LOLOS]; self.assertIn("C1 mulai", self.orang("harian", "ilmu")); self.habis()
         self.assertEqual([t for t, _ in self.kirim], ["persetujuan+video"]); x = self.kirim[0][1]
         for b in ("/setuju C1", "a.id, b.org", "#dapur"): self.assertIn(b, x)
-        self.assertLess(len(x), 1024); self.assertIn("Sumber: a.id, b.org", self.buat.call_args[0][1]); self.assertEqual(self.buat.call_args[0][0][-1]["tata"], "tutup")
+        self.assertLess(len(x), 1024); self.assertIn("Sumber: a.id, b.org", self.buat.call_args[0][1]); self.assertEqual(self.buat.call_args[0][0][-1]["tata"], "drama")
         self.assertIn("/setuju C1", inti.pengingat()); self.assertIn("C1", inti.ringkasan())
         self.assertIn("belum bisa", self.orang("tayang", "C1 https://tiktok.com/a")); self.assertIn("tidak dikenali", self.orang("setuju", "C1", ""))
         self.assertIn("disetujui", self.orang("setuju", "C1")); self.assertIn("tidak sedang", self.orang("tolak", "C1 x")); self.habis()
@@ -54,7 +58,7 @@ class Uji(unittest.TestCase):
         self.assertIn("tidak sedang", self.orang("setuju", "C1")); self.llm.antre = [ilmu(), LOLOS]; self.assertIn("C2", self.orang("revisi", "C1 perbaiki")); self.habis()
         self.assertIn("versi 2", self.kirim[-1][1]); self.assertEqual(self.riset.call_count, 1)
     def test_angka_tanpa_sumber(self):
-        ad, _ = H.rapikan(ilmu(adegan=[info(narasi="Suhunya 95 derajat.")]), "ilmu"); m = H._rumus({"jenis": "ilmu"}, ilmu(), ad, None, FAKTA["fakta"], [])
+        ad, _ = H.rapikan(produk(adegan=[info(narasi="Suhunya 95 derajat.")]), "ilmu"); m = H._rumus({"jenis": "ilmu"}, ilmu(), ad, None, FAKTA["fakta"], [])
         self.assertIn("95", " ".join(m)); self.assertEqual(H._rumus({"jenis": "ilmu"}, ilmu(), ad, None, [{"isi": "Suhu 95 derajat"}], []), [])
     def test_cerita_berurutan(self):
         self.assertEqual(len(H.ALUR), 12)
@@ -72,15 +76,15 @@ class Uji(unittest.TestCase):
         with inti.ubah() as db: db.execute("DELETE FROM harian"); db.execute("DELETE FROM pekerjaan")
         p = inti.catat_produk({"url": "https://shopee.co.id/r", "nama": "Spatula silikon", "fakta": "Bahan silikon"})
         with inti.ubah() as db: db.execute("UPDATE produk SET status='disetujui'")
-        tanpa = ilmu(judul="Spatula silikon"); self.llm.antre = [tanpa, LOLOS, tanpa | {"caption": "Cek dulu. Link affiliate di bio. #dapur"}, LOLOS]; self.orang("harian", "produk"); self.habis()
+        tanpa = produk(judul="Spatula silikon"); self.llm.antre = [tanpa, LOLOS, tanpa | {"caption": "Cek dulu. Link affiliate di bio. #dapur"}, LOLOS]; self.orang("harian", "produk"); self.habis()
         self.assertEqual(self.llm.antre, []); self.assertIn("affiliate", self.buat.call_args[0][1]); self.assertEqual(self.riset.call_count, 0)
         self.orang("setuju", "C1"); self.habis(); self.assertIn("link produk", self.kirim[-1][1])
     def test_jadwal(self):
         with mock.patch.object(inti, "JADWAL", {"harian": HARIAN}):
             t = datetime(2026, 12, 28, 6, 5); inti.jadwalkan(t); inti.jadwalkan(t); self.llm.antre = [SAH, ilmu(), LOLOS]
             with mock.patch.object(agen, "datetime", mock.Mock(now=lambda: t)): self.habis()
-            self.assertEqual([h["jenis"] for h in H.daftar()], ["cara"]); self.assertEqual(inti.jadwal_hari_ini(t)[0][3], "selesai"); self.assertIn("Senin: Cara kerja", H.ringkasan())
-        self.assertEqual({j: H.RENCANA.count(j) for j in H.NAMA}, {"cara": 1, "ilmu": 1, "mitos": 1, "cerita": 2, "produk": 2})
+            self.assertEqual([h["jenis"] for h in H.daftar()], [H.rencana(t.date())]); self.assertEqual(inti.jadwal_hari_ini(t)[0][3], "selesai"); self.assertIn("Kamis: Drama komedi\n", H.ringkasan())
+        self.assertEqual({j: H.RENCANA.count(j) for j in H.RENCANA}, {"putar": 3, "produk": 1, "drama": 1, "drama+produk": 1, "cerita": 1})
     def test_berhenti_bila_menumpuk(self):
         with inti.ubah() as db:
             for _ in range(6): db.execute("INSERT INTO harian(jenis,status,dibuat) VALUES('ilmu','menunggu','2026-01-01')")
@@ -93,6 +97,10 @@ class Uji(unittest.TestCase):
         self.assertEqual([a["benda"] for a in ad[1:]], [["foto_produk:0"], [], ["foto_produk:1"], ["foto_produk:2"]]); self.assertEqual(ad[0], asal[0]); self.assertEqual([a["tata"] for a in ad], ["satu", "satu", "daftar", "satu", "tutup"])
         self.assertNotIn("foto_produk", str(asal)); h = {"jenis": "produk", "produk_id": 7}; self.assertIn("bukan gambar produk asli", H.kaki(h)); self.assertEqual(H.foto(h), [])
         inti.foto_produk(7).write_bytes(b"j"); inti.foto_produk(7, 2).write_bytes(b"k"); self.assertEqual(H.foto(h), [b"j", b"k"]); self.assertIn("Foto produk dari Shopee", H.kaki(h)); self.assertEqual(H.foto(h | {"jenis": "ilmu"}), [])
+    def test_papan_penjelas(self):
+        a = [kel(letak="banding", benda=["gelas", "tumbler"], tulisan=["CEPAT", "LAMA"]), kel(letak="banding", benda=["gelas"]), kel(letak="daftar", benda=[], tulisan=["A. Uap", "2. Kotor"], ucapan="x"), kel(letak="urut", benda=["panci", "uap", "air", "es"])] + [kel()] * 8
+        r, m = H.rapikan_drama(ilmu(adegan=a), False, True); self.assertEqual(m, []); self.assertEqual([x["letak"] for x in r[:4]], ["banding", "meja", "daftar", "urut"]); self.assertEqual((r[0]["tokoh"], r[2]["tulisan"], r[2]["ucapan"], len(r[3]["benda"])), ([], ["UAP", "KOTOR"], "", 3))
+        self.assertEqual(H.rapikan_drama(ilmu(adegan=a), False)[0][0]["letak"], "meja"); self.assertNotIn("kaca_pembesar", json.dumps(H.SKEMA_INFO_KELUARGA)); self.assertNotIn("dekat", json.dumps(H.SKEMA_INFO))
     def test_rapikan(self):
         ad, m = H.rapikan({"adegan": [info(tata="banding", benda=["naga"]), info(tata="angka", teks=["banyak"]), info(tata="tutup")] + [info()] * 5}, "ilmu")
         self.assertEqual([a["tata"] for a in ad[:3]], ["satu"] * 3); self.assertEqual(ad[0]["benda"], ["tanya"]); self.assertEqual(m, [])

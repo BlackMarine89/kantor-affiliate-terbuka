@@ -84,9 +84,9 @@ def atur(nyala: bool | None = None, akun: dict | None = None, facebook: dict | N
 
 
 def tujuan(s: dict, h: dict) -> list[str]:
-    """Produk hanya ke Facebook: di sana link komisinya bisa dipasang. Yang lain ke Instagram (ikut Facebook) dan TikTok."""
+    """Yang menjual produk, termasuk drama dengan produk, hanya ke Facebook: di sana link komisinya bisa dipasang. Yang lain ke Instagram (ikut Facebook) dan TikTok."""
     fb = s.get("facebook", {})
-    if h["jenis"] == "produk":
+    if harian.jualan(h):
         return ["facebook"] if fb.get("nyala") and fb.get("nama") else []
     return list(s["akun"])
 

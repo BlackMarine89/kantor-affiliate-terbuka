@@ -58,6 +58,8 @@ details{border-top:1px solid var(--g);padding:10px 0}details:first-of-type{borde
 #obrolan{display:flex;flex-direction:column;gap:10px;height:min(56vh,560px);overflow-y:auto;padding:4px 2px 14px}.g{max-width:min(80%,720px);padding:10px 14px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--n);align-self:flex-start}.g.orang{align-self:flex-end;background:var(--h);color:#f6f0e2}.g.gagal{color:var(--m)}.g time{display:block;font-size:12px;opacity:.75;margin-top:4px}
 #tulis{display:flex;gap:10px;align-items:flex-end;border-top:1px solid var(--g);padding-top:14px}#tulis textarea{flex:1;font:inherit;color:inherit;background:var(--b);border:1px solid var(--g);border-radius:12px;padding:10px 12px;resize:vertical;min-height:48px;max-height:200px}#tulis button{min-height:48px;padding:0 20px}button:disabled{opacity:.55;cursor:default}.tb{background:none;border:0;color:var(--o);font:inherit;font-weight:600;font-size:13px;cursor:pointer;padding:6px 0}
 .galeri{display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr))}.galeri video{display:block;width:100%;aspect-ratio:9/16;border-radius:14px;background:#1f2b26}.galeri p{margin-top:6px}
+.ide{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))}.ide>div{background:var(--n);border:1px solid var(--g);border-radius:12px;padding:14px}.ide .item{padding:10px 0}.ide .item button{min-height:40px;margin-top:8px}
+.pilih{border:0;padding:0;margin:0 0 8px;display:flex;flex-wrap:wrap;gap:8px}.pilih legend{padding:0;margin-bottom:6px}.pilih label{margin:0;position:relative}.pilih input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}.pilih span{display:flex;align-items:center;min-height:40px;padding:0 15px;border:1px solid var(--g);border-radius:99px;background:var(--n);font-weight:600;font-size:14px}.pilih input:checked+span{background:var(--h);color:#f6f0e2;border-color:light-dark(#1f2b26,#6b7a72)}.pilih input:focus-visible+span{outline:2px solid var(--o);outline-offset:2px}.baris [hidden]{display:none}.baris select{min-height:44px;max-width:min(100%,320px)}
 .putus{display:flex;flex-wrap:wrap;gap:8px}.galeri .putus{margin-top:10px}.putus button{font:600 14px/1 inherit;font-family:inherit;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--g);background:var(--k);color:var(--t);cursor:pointer}.putus .p-setuju{background:#17694a;border-color:#17694a;color:#fff}.putus .p-tolak{color:var(--m)}.putus button:hover{border-color:var(--o)}
 #hasilputus{position:fixed;z-index:9;left:50%;bottom:20px;transform:translateX(-50%);width:max-content;max-width:min(92vw,620px);margin:0;padding:14px 18px;border-radius:14px;background:var(--h);color:#f6f0e2;border:1px solid #55645c;box-shadow:0 8px 28px #0004}#hasilputus[hidden]{display:none}
 @media(max-width:640px){.hpk{grid-template-columns:1fr;gap:16px}.hpk svg{width:96px}.g{max-width:92%}.hero{padding:20px}.merek{flex-wrap:wrap;gap:14px}.merek h1{font-size:30px}.logo{border:0;padding:0}.k{padding:16px}nav{flex-wrap:nowrap;overflow-x:auto;margin:16px -16px;padding:2px 16px}nav a{white-space:nowrap}}
@@ -100,6 +102,12 @@ async function klip(){if(document.hidden||document.body.dataset.t!=='sosmed')ret
 async function pinta(b,k){k.disabled=true;Z.textContent='Mengirim...';try{const r=await fetch('/video',{method:'POST',headers:{'X-Kantor':'1'},body:b});Z.textContent=await r.text();await segar()}catch{Z.textContent='Belum terkirim. Coba lagi.'}k.disabled=false;Z.scrollIntoView({block:'nearest'})}
 X.addEventListener('submit',e=>{e.preventDefault();pinta(X.v.value,X.k)});
 h.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.video)pinta(b.dataset.video,b);if(b.dataset.salin){const s=getSelection(),r=document.createRange();r.selectNodeContents(document.getElementById(b.dataset.salin));s.removeAllRanges();s.addRange(r);b.textContent=document.execCommand('copy')?'Tersalin':'Tekan Cmd+C'}});
+const M=document.getElementById('buatkonten'),MP=document.getElementById('pesankonten'),TT=document.getElementById('tentang');
+function pilihjenis(){const r=M.querySelector('[name=j]:checked');TT.textContent=r.parentElement.title;M.v.hidden=['cerita','produk'].includes(r.value);M.p.hidden=!['drama','produk'].includes(r.value)}
+M.addEventListener('change',pilihjenis);pilihjenis();
+async function konten(d,b,lapor){b.disabled=true;lapor('Mengirim...');try{const r=await fetch('/konten',{method:'POST',headers:{'X-Kantor':'1'},body:JSON.stringify(d)});lapor(await r.text());await segar()}catch{lapor('Belum pasti terkirim. Lihat dulu daftar Konten harian sebelum mengulang.')}b.disabled=false}
+M.addEventListener('submit',async e=>{e.preventDefault();await konten({aksi:'buat',jenis:M.querySelector('[name=j]:checked').value,topik:M.v.value,produk:M.p.hidden?'':M.p.value},M.k,t=>MP.textContent=t);if(/mulai dibuat/.test(MP.textContent))M.v.value=''});
+h.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.ide&&confirm('Buat video ini?\\n\\n'+b.dataset.judul))konten({aksi:'ide',id:b.dataset.ide},b,kabar);if(b.dataset.segarkan)konten({aksi:'segarkan'},b,kabar)});
 const G=document.getElementById('hasilputus');let jeda;
 function kabar(t){G.textContent=t;G.hidden=false;clearTimeout(jeda);jeda=setTimeout(()=>G.hidden=true,15000)}
 document.addEventListener('click',async e=>{const b=e.target.closest('button[data-putus]');if(!b)return;const p=b.dataset.putus,k=b.dataset.kode;let a='';
@@ -157,6 +165,33 @@ def putuskan(isi: str, alamat: str, pintu: str) -> str:
 
 def tombol(kode: str, tanya: str, putusan=("setuju", "revisi", "tolak")) -> str:
     return '<div class="putus">' + "".join(f'<button class="p-{p}" data-putus="{p}" data-kode="{kode}" data-tanya="{e(tanya)}" aria-label="{n} {kode}">{n}</button>' for p, n in (("setuju", "Setujui"), ("revisi", "Revisi"), ("tolak", "Tolak")) if p in putusan) + "</div>"
+
+
+def buat_konten(isi: str) -> str:
+    """Tombol di tab Konten. Hanya membuat video untuk dinilai; memposting tetap menunggu persetujuan."""
+    try:
+        d = json.loads(isi)
+        aksi = d["aksi"]
+        if aksi == "segarkan":
+            return harian.minta_ide()
+        if aksi == "ide":
+            return harian.pakai_ide(int(d["id"]))
+        if aksi != "buat" or d["jenis"] not in harian.NAMA:
+            raise ValueError
+        kata = [d["jenis"]] + ([f"P{int(d['produk'])}"] if d.get("produk") and d["jenis"] in ("drama", "produk") else []) + ([] if d["jenis"] in ("cerita", "produk") else str(d.get("topik") or "").split())
+    except (ValueError, KeyError, TypeError):
+        raise inti.Salah("Permintaan tidak dikenali.") from None
+    return harian.perintah(" ".join(kata), "dashboard")
+
+
+def kartu_ide(sibuk: bool) -> str:
+    ide = harian.ide()
+    if not any(ide.values()):
+        return f'<p class="r">{"Ide sedang disiapkan, 1-2 menit." if sibuk else "Belum ada ide. Tekan Ide baru."}</p><div class="baris"><button class="kedua" data-segarkan="1">Ide baru</button></div>'
+    isi = "".join(f'<div><b>{harian.NAMA[j]}</b><p class="r s">{e(harian.TENTANG[j])}</p>' + ("".join(
+        f'<div class="item"><p><b>{e(x["judul"])}</b></p>' + (f'<p class="r s">{e(x["isi"])}</p>' if x["isi"] else "") + f'<button class="kedua" data-ide="{x["id"]}" data-judul="{e(x["judul"])}" aria-label="Buat video: {e(x["judul"])}">Buat video</button></div>' for x in ide[j])
+        or '<p class="r s">Ide berikutnya sedang disiapkan.</p>') + "</div>" for j in harian.IDE_JENIS)
+    return f'<div class="ide">{isi}</div><div class="baris"><button class="kedua" data-segarkan="1"{" disabled" if sibuk else ""}>{"Ide sedang disiapkan" if sibuk else "Ganti semua ide"}</button></div>'
 
 
 def tanya_c(h: dict, atp: dict) -> str:
@@ -328,7 +363,7 @@ def hidup() -> str:
     hr = harian.daftar(1000)
     H = {s: [h for h in hr if h["status"] == s] for s in ("menulis", "video", "ditahan", "menunggu", "disetujui", "tayang")}
     pos, atp = hasil_posting(), posting.setelan()
-    app_nama = lambda h, a: "Instagram (ikut ke Facebook)" if a == "instagram" and h["jenis"] != "produk" and atp.get("facebook", {}).get("nyala") else posting.NAMA.get(a, a)
+    app_nama = lambda h, a: "Instagram (ikut ke Facebook)" if a == "instagram" and not harian.jualan(h) and atp.get("facebook", {}).get("nyala") else posting.NAMA.get(a, a)
     pesanan = sum(t["pesanan"] for t in k["total"])
     mati = ("gagal", "berhenti")
     agen = [("Koordinator", *(("ok", "siap") if bot else mati), "Menjawab di topik General"),
@@ -368,7 +403,7 @@ def hidup() -> str:
         + ("<h3>Fakta dan sumbernya</h3>" + "".join(f'<div class="item">{e(f["isi"])} {tautan(f["url"], urlsplit(f["url"]).hostname)}</div>' for f in json.loads(h["fakta"])) if h["fakta"] != "[]" else "")
         + (f'<h3>Masalah dari pemeriksa</h3><pre>{e(h["catatan_internal"])}</pre>' if h["catatan_internal"] else "") + (f'<p class="r s">Ditulis {e(h["model"])}</p>' if h["model"] else "") + "</details>"
         for h in hr[:40]) or '<p class="r">Belum ada. Konten pertama dibuat sesuai jadwal, atau kirim /harian ilmu di Telegram.</p>'
-    minggu = tabel(["Hari", "Jenis"], [[h + (" (hari ini)" if i == datetime.now().weekday() else ""), harian.NAMA[j]] for i, (h, j) in enumerate(zip(inti.HARI, harian.RENCANA))], "")
+    minggu = tabel(["Hari", "Jenis"], [[inti.HARI[t.weekday()] + (" (hari ini)" if not i else ""), harian.nama_rencana(harian.rencana(t))] for i, t in enumerate(harian.tujuh_hari())], "")
     layanan = "".join(f'<div class="item"><span class="st {s}">{e(n)}</span><span class="r"> · {e(d)}</span></div>' for n, s, d in sehat)
     bermasalah = [[e(j["kunci"]), e(j["status"].replace("_", " ")), j["coba"], e(j["galat"])] for j in b["pekerjaan"]]
     # ----- ringkasan -----
@@ -420,8 +455,8 @@ def hidup() -> str:
     lewat_hp = tabel(["Kode", "Aplikasi", "Hasil", "Waktu"], [[f"C{h['id']}", app_nama(h, a), f'<span class="st {wp.get(x["status"], "awas")}">{e(STATUS_POSTING.get(x["status"], x["status"]))}</span>' + (f'<p class="r s">{e(x["keterangan"])}</p>' if x["keterangan"] else ""), lalu(x["waktu"])] for h in hr for a, x in pos.get(h["id"], {}).items()], "Belum ada. Setelah /setuju, hasil tiap aplikasi tampil di sini.")
     fb = atp.get("facebook", {})
     aturan = tabel(["Jenis", "Diposting ke", "Oleh"], [
-        ["Produk (kode C)", "Facebook, dengan link komisi" if fb.get("nyala") else "Facebook sedang mati", "HP, setelah /setuju"],
-        ["Pengetahuan, mitos, cerita (kode C)", " dan ".join(app_nama({"jenis": "ilmu"}, a) for a in atp["akun"]) or "belum ada akun", "HP, setelah /setuju"],
+        ["Produk dan drama dengan produk (kode C)", "Facebook, dengan link komisi" if fb.get("nyala") else "Facebook sedang mati", "HP, setelah /setuju"],
+        ["Drama, FYI, dan konten lain tanpa produk (kode C)", " dan ".join(app_nama({"jenis": "ilmu"}, a) for a in atp["akun"]) or "belum ada akun", "HP, setelah /setuju"],
         ["Rekaman sendiri (kode K)", "pilihan Anda", "orang, lalu /tayang"]], "")
     kv = {"selesai": "ok", "gagal": "gagal", "jalan": "awas", "menulis": "awas", "antri": "awas"}
     proses = tabel(["Kode", "Video", "Status"], [[f"V{v['id']}", e(v["judul"] or v["arahan"] or f"untuk K{v['konten_id']}") + f'<p class="r s">diminta {e(v["oleh_nama"])}</p>' + (f'<p class="r s">{e(v["galat"])}</p>' if v["galat"] else ""),
@@ -444,8 +479,9 @@ def hidup() -> str:
             + kartu("riset", "Per marketplace", tabel(["Marketplace", "Produk", "Tayang", "Pesanan", "Komisi", "Per pesanan"], pasar, ""))
             + kartu("riset", "Ide produk dari Agen Riset", ide, "Ide untuk dicari, bukan data penjualan")
             + kartu("produk", "Produk", produk, f"{len(b['produk'])} produk") + kartu("produk", "Keputusan terakhir", riwayat)
+            + kartu("konten", "Ide siap pakai", kartu_ide(any(j["jenis"] == "ide_konten" and j["status"] in ("antri", "jalan") for j in b["pekerjaan"])), "Tekan Buat video pada ide yang disukai. Diganti tiap Senin")
             + kartu("konten", "Konten harian", isi_harian, "Klik judul untuk membaca narasi, caption, dan sumbernya. Videonya ada di tab Sosial media")
-            + kartu("konten", "Rencana mingguan", minggu, "Satu video animasi bernarasi per hari")
+            + kartu("konten", "Tujuh hari ke depan", minggu, "Satu video per hari, jenisnya berganti otomatis")
             + kartu("konten", "Isi konten", isi_konten, "Klik judul untuk membaca naskah dan caption")
             + kartu("sosmed", "Siap diposting", siap, "Kode C diposting HP, kode K diposting orang")
             + kartu("sosmed", "Posting lewat HP", f'<p class="st {"ok" if atp["nyala"] else "awas"}">Posting otomatis {"menyala" if atp["nyala"] else "mati"}</p>' + aturan + lewat_hp, "Ubah di Telegram dengan /hp posting")
@@ -470,6 +506,9 @@ def halaman() -> str:
 <section class="k" data-p="hp"><div class="kh"><h2>Layar HP</h2><button class="tb" id="lihat" aria-pressed="false">Tampilkan layar</button></div><p id="ketlayar" class="r" role="status">Layar diambil hanya selama ditampilkan. Setelah tampil, layarnya bisa diketuk dan digeser seperti HP biasa.</p><img id="gambarlayar" alt="Layar HP Samsung saat ini" draggable="false" hidden>
 <div id="kendali" hidden><div class="putus"><button data-hp="kembali">Kembali</button><button data-hp="beranda">Beranda</button><button data-hp="aplikasi">Aplikasi terbuka</button><button data-hp="bangun">Nyalakan layar</button></div>
 <form id="ketikhp"><div class="baris"><input name="v" maxlength="300" aria-label="Teks untuk diketik di HP" placeholder="Ketuk kolom isian di layar HP, lalu tulis di sini" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button name="k">Ketik</button><button type="button" class="kedua" data-hp="hapus">Hapus huruf</button><button type="button" class="kedua" data-hp="enter">Enter</button></div></form><p id="hasilhp" class="gagal" role="status"></p></div></section>
+<section class="k" data-p="konten"><div class="kh"><h2>Buat konten baru</h2><span class="r s">Paling banyak {harian.MAKS_SEHARI} video sehari</span></div><form id="buatkonten"><fieldset class="pilih"><legend class="r">Jenis konten</legend>{"".join(f'<label title="{e(harian.TENTANG[j])}"><input type="radio" name="j" value="{j}"{" checked" if j == "drama" else ""}><span>{e(n)}</span></label>' for j, n in harian.NAMA.items())}</fieldset>
+<p id="tentang" class="r s">{e(harian.TENTANG["drama"])}</p><div class="baris"><input name="v" maxlength="180" aria-label="Topik atau cerita, boleh dikosongkan" placeholder="Topik atau cerita, boleh dikosongkan"><select name="p" aria-label="Produk"><option value="">Tanpa produk pilihan</option>{"".join(f'<option value="{p["id"]}">P{p["id"]} {e(p["nama"][:40])}</option>' for p in inti.papan()["produk"] if p["status"] == "disetujui")}</select><button name="k">Buat video</button></div></form>
+<p id="pesankonten" role="status"></p><p class="r s">Videonya masuk ke Menunggu keputusan dan topik Persetujuan. Tidak diposting sebelum disetujui.</p></section>
 <section class="k" data-p="sosmed"><div class="kh"><h2>Buat video suasana</h2><span class="r s">Dibuat di Mac ini dengan LTX, cadangan WanGP. Morph diperiksa otomatis</span></div><form id="buatvideo"><label for="adegan" class="r">Adegan yang diinginkan</label><div class="baris"><input id="adegan" name="v" minlength="10" maxlength="400" placeholder="Misalnya: hujan sore di teras rumah, kopi mengepul di meja" required><button name="k">Buat video</button></div></form>
 <p class="r s">Klip sekitar 5 detik tanpa suara, untuk pembuka atau sisipan. AI tidak mengenal produk aslinya. Untuk video produk dengan foto asli, kirim /harian produk di Telegram. Nyalakan label konten AI saat memposting.</p><p id="pesanvideo" role="status"></p></section>
 <p id="hasilputus" role="status" hidden></p>
@@ -559,7 +598,7 @@ class Layanan(BaseHTTPRequestHandler):
         u = urlsplit(self.path)
         if not self.boleh():
             return
-        if self.headers.get("X-Kantor") != "1" or u.path not in ("/impor", "/chat", "/chat/baru", "/riset", "/rencana", "/video", "/putuskan", "/hp"):
+        if self.headers.get("X-Kantor") != "1" or u.path not in ("/impor", "/chat", "/chat/baru", "/riset", "/rencana", "/video", "/putuskan", "/hp", "/konten"):
             self.close_connection = True
             return self.balas(403, "Ditolak")
         try:
@@ -578,6 +617,8 @@ class Layanan(BaseHTTPRequestHandler):
                     return self.balas(200, escape(hp.kendali(d if isinstance(d, dict) else {}, nama)))
                 if u.path == "/putuskan":
                     return self.balas(200, escape(putuskan(isi, self.client_address[0], self.connection.getsockname()[0])))
+                if u.path == "/konten":
+                    return self.balas(200, escape(buat_konten(isi)))
                 if u.path == "/video":
                     if not isi.strip() or isi.lower().split()[0] == "batal":
                         raise inti.Salah("Tulis adegannya. Membatalkan video lewat Telegram: /video batal V1")

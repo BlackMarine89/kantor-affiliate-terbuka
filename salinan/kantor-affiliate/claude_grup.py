@@ -70,6 +70,26 @@ def tg(cara: str, batas: int = 30, **isi):
         raise RuntimeError(f"Telegram tidak menjawab {cara} ({type(e).__name__})") from None
 
 
+def simpan_gambar(m: dict) -> str:
+    """Menyimpan foto atau tangkapan layar supaya bisa dilihat sesi Claude. -> letak berkas, atau '' bila bukan gambar atau gagal."""
+    try:
+        f = (m.get("photo") or [None])[-1] or (m.get("document") if str((m.get("document") or {}).get("mime_type")) in ("image/jpeg", "image/png", "image/webp") else None)
+        if not f or (f.get("file_size") or 0) > 10_000_000:
+            return ""
+        letak = tg("getFile", file_id=f["file_id"])["file_path"]
+        with urllib.request.urlopen(f"https://api.telegram.org/file/bot{rahasia('CLAUDE_BOT_TOKEN')}/{letak}", timeout=30) as r:
+            isi = r.read(10_000_001)
+        if len(isi) > 10_000_000 or not isi.startswith((b"\xff\xd8", b"\x89PNG", b"RIFF")):
+            return ""
+        d = inti.rumah() / "claude-gambar"
+        d.mkdir(exist_ok=True)
+        (d / f"{int(m['message_id'])}.jpg").write_bytes(isi)
+        return str(d / f"{int(m['message_id'])}.jpg")
+    except Exception as e:  # galatnya bisa memuat alamat bertoken, jadi hanya jenisnya yang dicatat
+        print(time.strftime("%F %T"), "gambar tidak terambil:", type(e).__name__, flush=True)
+        return ""
+
+
 def siapkan():
     with inti.buka() as db:
         db.execute("PRAGMA journal_mode=WAL")
@@ -96,7 +116,8 @@ def terima(m: dict) -> str:
         return ""
     teks = (m.get("text") or m.get("caption") or "").strip()
     if any(k in m for k in ("photo", "document", "video", "voice", "audio", "sticker", "video_note")):
-        teks = (teks + "\n[ada lampiran yang tidak diteruskan]").strip()
+        letak = simpan_gambar(m)
+        teks = (teks + (f"\n[gambar: {letak}]" if letak else "\n[ada lampiran yang tidak diteruskan]")).strip()
     if not teks:
         return ""
     if datetime.now() >= AKHIR:
@@ -182,7 +203,7 @@ def balas(nomor: int, teks: str):
         raise SystemExit("Nomor pesan tidak ada atau teksnya kosong.")
     kirim(teks.strip(), r[0])
     with inti.ubah() as db:
-        db.execute("UPDATE obrolan_claude SET status='dijawab',diubah=? WHERE id<=? AND status='dibaca'", (time.time(), nomor))
+        db.execute("UPDATE obrolan_claude SET status='dijawab',diubah=? WHERE id=? OR id<=? AND status='dibaca'", (time.time(), nomor, nomor))  # yang dijawab langsung sebelum penunggu membacanya ikut tercatat
 
 
 if __name__ == "__main__":
