@@ -25,9 +25,9 @@ class Uji(unittest.TestCase):
         m = self.m(); c.jawab_cepat(m, "baru"); c.jawab_cepat(m, "tutup"); c.jawab_cepat(m, ""); self.assertEqual([x for x, _ in self.tg], ["setMessageReaction", "sendMessage"]); self.assertIn("tertutup", self.tg[1][1]["text"])
         with mock.patch.object(c, "PER_HARI", 2): c.terima(self.m()); c.terima(self.m()); self.assertEqual(c.terima(self.m()), "penuh")
     def test_berakhir(self):
-        for h, hasil in ((c.datetime(2026, 12, 31, 23, 59), "tutup"), (c.datetime(2027, 1, 1), "habis")):
+        for h, hasil in ((c.datetime(2027, 1, 3, 23, 59), "tutup"), (c.datetime(2027, 1, 4), "habis")):
             with mock.patch.object(c, "datetime", mock.Mock(now=lambda h=h: h)): self.assertEqual(c.terima(self.m()), hasil)
-        self.assertEqual(len(c.ambil()), 1); c.jawab_cepat(self.m(), "habis"); self.assertIn("31 Desember 2026", self.tg[-1][1]["text"])
+        self.assertEqual(len(c.ambil()), 1); c.jawab_cepat(self.m(), "habis"); self.assertIn("3 Januari 2027", self.tg[-1][1]["text"])
         with mock.patch.object(c, "datetime", mock.Mock(now=lambda: c.AKHIR)), mock.patch("builtins.print") as p: c.tunggu()
         self.assertIn("berakhir", p.call_args[0][0])
     def test_panjang(self):

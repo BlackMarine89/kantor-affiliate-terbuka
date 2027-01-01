@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import fcntl
 import json
+import os
 import re
 import shlex
 import socket
@@ -37,8 +38,38 @@ def sentuh() -> Path:
     return inti.rumah() / "hp-sentuh"
 
 
+def _berkas_pakai() -> Path:
+    return inti.rumah() / "hp-pakai.json"
+
+
+def pemakaian() -> dict:
+    """Status live siapa yang sedang memakai HP Samsung dan prosesnya apa."""
+    if dikendalikan(20):
+        try:
+            mulai = (inti.rumah() / "hp-orang").stat().st_mtime
+        except OSError:
+            mulai = time.time()
+        return {"aktif": True, "siapa": "Manusia (Dashboard)", "proses": "Kendali layar langsung lewat dashboard", "mulai": mulai}
+    try:
+        d = json.loads(_berkas_pakai().read_text())
+        pid = int(d.get("pid") or 0)
+        mulai = float(d.get("mulai") or 0)
+        hidup = False
+        if pid > 0:
+            try:
+                os.kill(pid, 0)
+                hidup = True
+            except OSError:
+                hidup = False
+        if hidup and time.time() - mulai < 900:
+            return {"aktif": True, "siapa": str(d.get("siapa") or "Kantor"), "proses": str(d.get("proses") or "Menggunakan HP"), "mulai": mulai}
+    except (OSError, ValueError, TypeError):
+        pass
+    return {"aktif": False, "siapa": "Tidak ada", "proses": "HP kosong dan siap dipakai", "mulai": None}
+
+
 @contextmanager
-def giliran(tunggu: float = 5):
+def giliran(tunggu: float = 5, siapa: str = "", proses: str = ""):
     """Satu pemakai HP pada satu waktu, juga antarproses (bot dan dashboard). Lepas sendiri bila prosesnya mati."""
     with open(inti.rumah() / "hp-giliran", "w") as f:
         habis = time.time() + tunggu
@@ -50,7 +81,20 @@ def giliran(tunggu: float = 5):
                 if time.time() >= habis:
                     raise inti.Salah("HP sedang dipakai kantor, misalnya untuk memposting. Tunggu sampai selesai.") from None
                 time.sleep(0.2)
-        yield
+        bf = _berkas_pakai()
+        try:
+            tmp = bf.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"siapa": siapa or "Kantor", "proses": proses or "Menggunakan HP", "mulai": time.time(), "pid": os.getpid()}, ensure_ascii=False))
+            tmp.replace(bf)
+        except OSError:
+            pass
+        try:
+            yield
+        finally:
+            try:
+                bf.unlink(missing_ok=True)
+            except OSError:
+                pass
 
 
 def dikendalikan(detik: float) -> bool:
@@ -216,7 +260,7 @@ def kendali(d: dict, nama: str) -> str:
         p = "input text " + shlex.quote(teks.replace("%s", "% s").replace(" ", "%s"))
     else:
         raise inti.Salah("Aksi tidak dikenali.")
-    with giliran(1):
+    with giliran(1, siapa=f"Manusia ({nama})", proses=f"Kendali layar ({aksi})"):
         (inti.rumah() / "hp-orang").touch()
         # Tidak lewat adb() di atas: sentuhan ini milik orang, jadi agen harus menunggu, bukan menganggapnya miliknya.
         try:

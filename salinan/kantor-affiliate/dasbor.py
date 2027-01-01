@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import atur  # noqa: E402
 import harian  # noqa: E402
 import hp  # noqa: E402
+import hp_agen  # noqa: E402
 import inti  # noqa: E402
 import obrolan  # noqa: E402
 import perbaikan  # noqa: E402
@@ -33,7 +34,7 @@ import video  # noqa: E402
 PORT = int(os.environ.get("KANTOR_PORT") or 8866)
 MAKS = 5_000_000
 SARAN = ["Produk rumah tangga yang ramai di Shopee", "Kategori terlaris TikTok Shop Indonesia", "Produk yang dicari menjelang Ramadan", "Gaya video affiliate yang ramai di TikTok"]
-TAB = [("ringkas", "Ringkasan"), ("tim", "Tim agen"), ("chat", "Chat Hermes"), ("hp", "HP Samsung"), ("riset", "Riset & marketing"), ("produk", "Produk"), ("konten", "Konten"), ("sosmed", "Sosial media"), ("komisi", "Komisi"), ("sistem", "Sistem")]
+TAB = [("ringkas", "Ringkasan"), ("tim", "Tim agen"), ("chat", "Chat Hermes"), ("hp", "HP Samsung"), ("hp_pakai", "Penggunaan HP"), ("riset", "Riset & marketing"), ("produk", "Produk"), ("konten", "Konten"), ("sosmed", "Sosial media"), ("komisi", "Komisi"), ("sistem", "Sistem")]
 # Logo milik TikTok dan Shopee, dipakai hanya sebagai penanda marketplace.
 LOGO = {"tiktok": "M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z",
         "shopee": "M15.9414 17.9633c.229-1.879-.981-3.077-4.1758-4.0969-1.548-.528-2.277-1.22-2.26-2.1719.065-1.056 1.048-1.825 2.352-1.85a5.2898 5.2898 0 0 1 2.8838.89c.116.072.197.06.263-.039.09-.145.315-.494.39-.62.051-.081.061-.187-.068-.281-.185-.1369-.704-.4149-.983-.5319a6.4697 6.4697 0 0 0-2.5118-.514c-1.909.008-3.4129 1.215-3.5389 2.826-.081 1.1629.494 2.1078 1.73 2.8278.262.152 1.6799.716 2.2438.892 1.774.552 2.695 1.5419 2.478 2.6969-.197 1.047-1.299 1.7239-2.818 1.7439-1.2039-.046-2.2878-.537-3.1278-1.19l-.141-.11c-.104-.08-.218-.075-.287.03-.05.077-.376.547-.458.67-.077.108-.035.168.045.234.35.293.817.613 1.134.775a6.7097 6.7097 0 0 0 2.8289.727 4.9048 4.9048 0 0 0 2.0759-.354c1.095-.465 1.8029-1.394 1.9449-2.554zM11.9986 1.4009c-2.068 0-3.7539 1.95-3.8329 4.3899h7.6657c-.08-2.44-1.765-4.3899-3.8328-4.3899zm7.8516 22.5981-.08.001-15.7843-.002c-1.074-.04-1.863-.91-1.971-1.991l-.01-.195L1.298 6.2858a.459.459 0 0 1 .45-.494h4.9748C6.8448 2.568 9.1607 0 11.9996 0c2.8388 0 5.1537 2.5689 5.2757 5.7898h4.9678a.459.459 0 0 1 .458.483l-.773 15.5883-.007.131c-.094 1.094-.979 1.9769-2.0709 2.0059z"}
@@ -289,10 +290,49 @@ def kartu_hp() -> str:
         baris += [("HP", "Samsung Galaxy S22 Ultra" if h["model"] == "SM-S908E" else e(h["model"])), ("Android", e(h.get("android", "belum ada data")))]
     if ok:
         baris += [("Baterai", f"{n}%, {'sedang mengisi' if h.get('mengisi') else 'tidak mengisi'}"), ("Suhu baterai", f"{h['suhu']:g} °C".replace(".", ",") if h.get("suhu") else "belum ada data")]
+    pk = hp.pemakaian()
+    baris.append(("Pemakaian", f'<span class="st {"awas" if pk["aktif"] else "ok"}">{e(pk["siapa"])}</span> · {e(pk["proses"])}'))
     if h.get("waktu"):
         baris.append(("Terakhir dicek", time.strftime("%H.%M.%S", time.localtime(h["waktu"]))))
     return f'<div class="hpk">{gambar}<dl>{"".join(f"<dt>{a}</dt><dd>{b}</dd>" for a, b in baris)}</dl></div>'
 
+
+
+def kartu_pakai_hp() -> str:
+    pk = hp.pemakaian()
+    aktif = pk["aktif"]
+    durasi = f"{max(0, int(time.time() - pk['mulai']))} detik" if aktif and pk.get("mulai") else "-"
+    izin = hp_agen.boleh()
+    atp = posting.setelan()
+    nyala_pos = [posting.NAMA.get(k, k) for k, v in atp.items() if isinstance(v, dict) and v.get("nyala")]
+    baris = [
+        ("Status HP", f'<span class="st {"awas" if aktif else "ok"}">{"Sedang dipakai" if aktif else "Kosong · Siap dipakai"}</span>'),
+        ("Pemakai aktif", f'<b>{e(pk["siapa"])}</b>'),
+        ("Proses berjalan", e(pk["proses"])),
+        ("Durasi aktif", e(durasi)),
+        ("Akses agen HP", f'<span class="st {"ok" if izin else "gagal"}">{"Nyala" if izin else "Dimatikan (/hp agen nyala)"}</span>'),
+        ("Posting otomatis", e(", ".join(nyala_pos)) if nyala_pos else "Semua mati"),
+    ]
+    return "<dl>" + "".join(f"<dt>{a}</dt><dd>{b}</dd>" for a, b in baris) + "</dl>"
+
+
+def antrean_hp(b: dict, pos: dict) -> str:
+    baris = []
+    pk = hp.pemakaian()
+    if pk["aktif"]:
+        dur = f"{max(0, int(time.time() - pk['mulai']))} dtk" if pk.get("mulai") else "sekarang"
+        baris.append(["Aktif", e(pk["siapa"]), e(pk["proses"]), '<span class="st awas">Sedang berjalan</span>', e(dur)])
+    for j in b.get("pekerjaan", []):
+        if j.get("jenis") in ("pilih_produk", "posting") and j.get("status") in ("jalan", "antri"):
+            pemakai = "Agen Riset (Shopee HP)" if j["jenis"] == "pilih_produk" else "Pekerja Posting"
+            st = '<span class="st awas">Sedang berjalan</span>' if j["status"] == "jalan" else '<span class="st">Mengantre</span>'
+            baris.append([e(j.get("kunci", "")), pemakai, e(j.get("jenis", "")), st, f"coba {j.get('coba', 0)}"])
+    for cid, d in pos.items():
+        for app, x in d.items():
+            if x.get("status") in ("jalan", "antri"):
+                st = '<span class="st awas">Sedang berjalan</span>' if x["status"] == "jalan" else '<span class="st">Mengantre</span>'
+                baris.append([f"C{cid}", "Pekerja Posting", f"Posting ke {e(posting.NAMA.get(app, app))}", st, e(x.get("keterangan") or "-")])
+    return tabel(["Tugas", "Pemakai", "Proses", "Status", "Info"], baris, "Tidak ada antrean. HP Samsung sedang kosong dan siap dipakai.")
 
 def rapi(t):
     return re.sub(r"\*\*([^*\n]+)\*\*", r"<b>\1</b>", e(t))
@@ -473,6 +513,9 @@ def hidup() -> str:
             + kartu("tim", "Alur kerja", f'<div class="alur" tabindex="0" role="region" aria-label="Alur kerja">{alur}</div>')
             + kartu("hp", "HP Samsung", kartu_hp())
             + kartu("hp", "Terakhir dilakukan kantor di HP", tabel(["Kegiatan", "Waktu"], [[e(x["isi"]), lalu(x["waktu"])] for x in hp.kejadian()], "Belum ada. Di Telegram, /buka P1 membuka produk dan /caption K1 menampilkan caption di HP."))
+            + kartu("hp_pakai", "Pemakaian HP Samsung saat ini", kartu_pakai_hp(), "Diperbarui otomatis secara langsung")
+            + kartu("hp_pakai", "Antrean tugas yang memakai HP", antrean_hp(b, pos), "Urutan giliran HP: satu pemakai pada satu waktu")
+            + kartu("hp_pakai", "Riwayat penggunaan HP terakhir", tabel(["Kegiatan", "Waktu"], [[e(x["isi"]), lalu(x["waktu"])] for x in hp.kejadian()], "Belum ada kegiatan HP tercatat."))
             + kartu("riset", "Hasil riset pasar", laporan("pasar", "Belum ada riset. Isi topik di atas, lalu tekan Riset sekarang."), "Dari pencarian web, dengan sumber")
             + kartu("riset", "Rencana marketing", laporan("marketing", "Belum ada rencana. Tekan Buat rencana 7 hari."), "Dari data kantor")
             + kartu("riset", "Dari produk sampai komisi", f'<div class="angka">{corong}</div>')
@@ -491,7 +534,7 @@ def hidup() -> str:
             + kartu("komisi", "Shopee Open API", f'<p class="st {sp[0]}">{e(sp[1])}</p>', "Hanya membaca, tiap 6 jam")
             + kartu("komisi", "Komisi", komisi) + kartu("komisi", "Hasil per konten", hasil)
             + kartu("sistem", "Kesehatan sistem", layanan)
-            + kartu("sistem", "Perbaikan oleh Claude", kartu_perbaikan(), "Sampai 31 Desember 2026. Dipasang dengan /perbaikan pasang F1")
+            + kartu("sistem", "Perbaikan oleh Claude", kartu_perbaikan(), "Sampai 3 Januari 2027. Dipasang dengan /perbaikan pasang F1")
             + kartu("sistem", "Pekerjaan berjalan atau bermasalah", tabel(["Pekerjaan", "Status", "Percobaan", "Keterangan"], bermasalah, "Tidak ada.")) + "</div>")
 
 
@@ -510,7 +553,7 @@ def halaman() -> str:
 <p id="tentang" class="r s">{e(harian.TENTANG["drama"])}</p><div class="baris"><input name="v" maxlength="180" aria-label="Topik atau cerita, boleh dikosongkan" placeholder="Topik atau cerita, boleh dikosongkan"><select name="p" aria-label="Produk"><option value="">Tanpa produk pilihan</option>{"".join(f'<option value="{p["id"]}">P{p["id"]} {e(p["nama"][:40])}</option>' for p in inti.papan()["produk"] if p["status"] == "disetujui")}</select><button name="k">Buat video</button></div></form>
 <p id="pesankonten" role="status"></p><p class="r s">Videonya masuk ke Menunggu keputusan dan topik Persetujuan. Tidak diposting sebelum disetujui.</p></section>
 <section class="k" data-p="sosmed"><div class="kh"><h2>Buat video suasana</h2><span class="r s">Dibuat di Mac ini dengan LTX, cadangan WanGP. Morph diperiksa otomatis</span></div><form id="buatvideo"><label for="adegan" class="r">Adegan yang diinginkan</label><div class="baris"><input id="adegan" name="v" minlength="10" maxlength="400" placeholder="Misalnya: hujan sore di teras rumah, kopi mengepul di meja" required><button name="k">Buat video</button></div></form>
-<p class="r s">Klip sekitar 5 detik tanpa suara, untuk pembuka atau sisipan. AI tidak mengenal produk aslinya. Untuk video produk dengan foto asli, kirim /harian produk di Telegram. Nyalakan label konten AI saat memposting.</p><p id="pesanvideo" role="status"></p></section>
+<p class="r s">Klip sekitar 5 detik tanpa suara, untuk pembuka atau sisipan. AI tidak mengenal produk aslinya. Untuk video produk dengan foto asli, kirim /harian drama P# di Telegram.</p><p id="pesanvideo" role="status"></p></section>
 <p id="hasilputus" role="status" hidden></p>
 <div id="hidup">{hidup()}</div>
 <section class="k" data-p="sosmed"><div class="kh"><h2>Hasil video</h2></div><div id="klip">{isi_klip()}</div></section>

@@ -66,7 +66,7 @@ class Video(unittest.TestCase):
         self.siap(); self.setuju(); self.assertIn("12 menit", self.v("K1 pagi hari")); self.llm.antre = [R]; self.habis()
         b = json.loads(self.llm.panggil[-1]["input"][0]["text"]); self.assertEqual(b["permintaan"], "pagi hari"); self.assertEqual(b["produk_yang_tidak_boleh_tampil"], "Rak")
         self.assertTrue(video.putaran()); self.assertEqual(self.video, []); self.llm.antre = [AMAN]; self.habis(); d = video.daftar()[0]; self.assertEqual((d["status"], d["galat"], d["mesin"]), ("selesai", "", "WanGP"))
-        t, f, x = self.video[0]; self.assertEqual(t, "sosmed"); self.assertIn("label konten AI", x); self.assertIn("K1", x)
+        t, f, x = self.video[0]; self.assertEqual(t, "sosmed"); self.assertNotIn("label konten AI", x); self.assertIn("K1", x)
         ukur = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,width,height,pix_fmt", "-of", "csv=p=0", str(f)], capture_output=True, text=True).stdout.strip()
         self.assertEqual(ukur, "h264,1080,1920,yuv420p"); s = json.loads((self.wgp / "app/setelan.json").read_text()); self.assertEqual((s["prompt"], s["resolution"]), (R["prompt"], "480x832"))
         self.assertFalse(list(video.folder().glob("kerja-*"))); self.assertFalse(video.putaran()); self.layani(f)

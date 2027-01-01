@@ -1,4 +1,4 @@
-"""Video drama komedi keluarga Cemong: naskahnya data, digambar drama.js, diberi musik dan bunyi yang dibuat sendiri.
+"""Video drama: naskahnya data, digambar drama.js, diberi musik dan bunyi yang dibuat sendiri.
 
 Potongannya mengikuti kata yang diucapkan, dan tiap kata muncul di layar saat diucapkan. Musik dihitung di proses terpisah supaya kantor tidak ikut melambat.
 """
@@ -25,11 +25,13 @@ else:
     import video
 
 NASKAH_GAMBAR = Path(__file__).with_name("drama.js")
-PENUTUR, CEPAT = "Fenrir", 1.12
-TOKOH = ("gue", "bapak", "ibu", "adik", "kucing")
+PENUTUR, CEPAT = "Fenrir", 1.03
+KELUARGA = ("gue", "bapak", "ibu", "adik", "kucing")
+TOKOH = (*KELUARGA, "raka", "dimas", "bu_sari", "oyen", "sinta", "yoga", "pak_bos", "bu_rini", "pak_rt", "mbak_yuni", "nenek", "udin", "bima", "tari", "bu_guru")
+KUCING = ("kucing", "oyen")
 EKSPRESI = ("biasa", "senang", "kaget", "marah", "sedih", "takut", "kesal", "licik", "tidur")
 SIKAP = ("diam", "tunjuk", "angkat_tangan", "pegang_kepala", "pinggang", "menangis", "memohon", "makan", "berpikir", "memegang", "sembunyi", "tidur", "lari", "joget")
-LATAR = ("dapur", "ruang_tamu", "kamar", "kamar_mandi", "teras", "warung", "jalan")
+LATAR = ("dapur", "ruang_tamu", "kamar", "kamar_mandi", "teras", "warung", "jalan", "kantor", "lorong", "kelas", "taman", "pintu7", "ruang_baca")
 LETAK = ("meja", "besar", "tangan", "lantai")
 PAPAN = ("banding", "urut", "daftar")  # gambar penjelas tanpa tokoh, hanya untuk konten informasi
 KAMERA = ("lebar", "dekat", "sangat_dekat", "gempar")
@@ -43,6 +45,52 @@ def halaman() -> bytes:
 
 
 # ---------- Suara ----------
+
+KATA_SEKALI = 150  # suara yang terlalu panjang dalam satu permintaan mudah melompat, jadi dibuat per bagian
+
+
+def bagian_suara(narasi: list[str]) -> list[list[str]]:
+    """Membagi narasi di batas adegan menjadi bagian yang panjangnya hampir sama."""
+    n = [len(x.split()) for x in narasi]
+    jumlah = max(1, math.ceil(sum(n) / KATA_SEKALI))
+    keluar, kum = [[] for _ in range(jumlah)], 0
+    for x, k in zip(narasi, n):
+        keluar[min(jumlah - 1, int((kum + k / 2) / sum(n) * jumlah))].append(x)
+        kum += k
+    return [b for b in keluar if b]
+
+
+def _suara_bagian(narasi: list[str], kerja: Path, kunci: list[str], penutur: str) -> bytes:
+    """Satu bagian suara yang sudah didengarkan ulang dan cocok dengan naskahnya."""
+    for sisa in (3, 2, 1, 0):
+        try:
+            wav = animasi.ucapkan(narasi, kunci, penutur)
+            (kerja / "bagian.wav").write_bytes(wav)
+            animasi.periksa_awal(kerja / "bagian.wav", narasi, kunci)
+            animasi.dengarkan(kerja / "bagian.wav", narasi, kunci)
+            return wav
+        except RuntimeError:
+            if not sisa:
+                raise
+
+
+def sambung(wav: list[bytes]) -> bytes:
+    if len(wav) == 1:
+        return wav[0]
+    isi, bentuk = [], set()
+    for b in wav:
+        with wave.open(io.BytesIO(b)) as w:
+            bentuk.add((w.getnchannels(), w.getsampwidth(), w.getframerate()))
+            isi.append(w.readframes(w.getnframes()))
+    if len(bentuk) != 1:
+        raise RuntimeError("bentuk suara tiap bagian berbeda")
+    c, s, r = bentuk.pop()
+    keluar = io.BytesIO()
+    with wave.open(keluar, "wb") as w:
+        w.setparams((c, s, r, 0, "NONE", ""))
+        w.writeframes((b"\0" * (c * s * int(r * 0.3))).join(isi))
+    return keluar.getvalue()
+
 
 def _potong(wav: Path, lama: float) -> list[tuple[float, float]]:
     """Jeda pendek ikut dihitung, karena tiap kalimat bisa menjadi adegan sendiri."""
@@ -160,13 +208,14 @@ def musik(adegan: list[dict], akhir: float, bibit: int, keluar: Path):
         for i in range(min(int(l * R), n_total - i0)):
             y += hal * (acak.uniform(-1, 1) - y)
             B[i0 + i] += a * y * math.exp(-dc * i / R)
-    santai = acak.choice((((45, 57, 60, 64), (45, 57, 60, 64), (50, 57, 62, 65), (40, 56, 59, 64)), ((48, 60, 64, 67), (45, 57, 60, 64), (41, 57, 60, 65), (43, 59, 62, 67)), ((50, 57, 62, 65), (43, 58, 62, 67), (48, 60, 64, 67), (45, 57, 61, 64))))
+    santai = [*(((45, 57, 60, 64), (45, 57, 60, 64), (50, 57, 62, 65), (40, 56, 59, 64)), ((48, 60, 64, 67), (45, 57, 60, 64), (41, 57, 60, 65), (43, 59, 62, 67)), ((50, 57, 62, 65), (43, 58, 62, 67), (48, 60, 64, 67), (45, 57, 61, 64)))]
+    acak.shuffle(santai)  # tiap setengah menit iramanya berganti, supaya video panjang tidak membosankan
     cerah = ((48, 60, 64, 67), (43, 59, 62, 67), (45, 60, 64, 69), (41, 60, 65, 69))
     kejut = [a["mulai"] for a in adegan if a["efek"] == "kaget"]
     t, i = 0.0, 0
     while t < akhir - 1.2:
         a = next(x for x in reversed(adegan) if x["mulai"] <= t + 0.01)
-        ch = (cerah if a["efek"] == "sinar" or a["i"] >= len(adegan) - 2 else santai)[(i // 4) % 4]
+        ch = (cerah if a["efek"] == "sinar" or a["i"] >= len(adegan) - 2 else santai[int(t // 28) % len(santai)])[(i // 4) % 4]
         if any(-0.7 < t - k < 1.3 for k in kejut):  # diam sebelum dan sesudah kejutan
             pass
         elif a["waktu"] == "malam":
@@ -222,14 +271,14 @@ def rekam(data: dict, kerja: Path, keluar: Path):
     baru, jumlah = keluar.with_suffix(".baru.mp4"), [0]
     saring = f"[1]atempo={CEPAT},aresample=48000,loudnorm=I=-15:TP=-1.5,aresample=48000,apad[s];[2]aresample=48000,volume=0.36[m];[s][m]amix=inputs=2:normalize=0,alimiter=limit=.9[a]"
     f = subprocess.Popen(["/usr/bin/nice", "-n", "5", video.ffmpeg(), "-v", "error", "-y", "-f", "image2pipe", "-c:v", "mjpeg", "-r", "30", "-i", "-", "-i", str(kerja / "suara.wav"), "-i", str(kerja / "musik.wav"),
-                          "-filter_complex", saring, "-map", "0:v", "-map", "[a]", "-t", str(data["akhir"]), "-c:v", "libx264", "-preset", "fast", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(baru)],
+                          "-filter_complex", saring, "-map", "0:v", "-map", "[a]", "-t", str(data["akhir"]), "-c:v", "libx264", "-preset", "fast", "-crf", "21", "-maxrate", "2400k", "-bufsize", "4800k", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(baru)],
                          stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
 
     def terima(nama, b):
         f.stdin.write(b)
         jumlah[0] += 1
     try:
-        animasi.gambar(data, terima, halaman=halaman())
+        animasi.gambar(data, terima, 180 + data["akhir"] * 8, halaman())
         f.stdin.close()
         pesan = f.stderr.read().decode("utf-8", "replace")
         if f.wait(120):
@@ -244,27 +293,36 @@ def rekam(data: dict, kerja: Path, keluar: Path):
         baru.unlink(missing_ok=True)
 
 
-def buat(adegan: list[dict], kaki: str, keluar: Path, kunci: list[str], foto: list[bytes] = (), bibit: int = 1) -> float:
+def sampul(adegan: list[dict], judul: str, seri: str = "", bagian: int | None = None, foto: list[bytes] = ()) -> bytes:
+    """Gambar sampul (JPEG 1080x1920) dari adegan pembuka: tokoh, judul besar, dan "#PART n" untuk cerita bersambung."""
+    a = next((x for x in adegan if x.get("tokoh")), adegan[0])
+    hasil = []
+    animasi.gambar({"adegan": [], "sampul": {"adegan": a, "judul": judul, "seri": seri.upper(), "part": f"#PART {bagian}" if bagian else ""},
+                    "foto": ["data:image/jpeg;base64," + base64.b64encode(f).decode() for f in foto]}, lambda nama, b: hasil.append(b), 60, halaman())
+    return hasil[0]
+
+
+def buat(adegan: list[dict], kaki: str, keluar: Path, kunci: list[str], foto: list[bytes] = (), bibit: int = 1, penutur: str = PENUTUR, kepala: str = "") -> float:
     """-> lama video dalam detik"""
     narasi = [a["narasi"] for a in adegan]
     with tempfile.TemporaryDirectory(prefix="kantor-drama-") as t:
         kerja = Path(t)
-        for sisa in (3, 2, 1, 0):
+        potongan = [_suara_bagian(b, kerja, kunci, penutur) for b in bagian_suara(narasi)]
+        for sisa in (2, 1, 0):
             try:
-                wav = animasi.ucapkan(narasi, kunci, PENUTUR)
+                wav = sambung(potongan)
                 (kerja / "asli.wav").write_bytes(wav)
-                animasi.periksa_awal(kerja / "asli.wav", narasi, kunci)
-                animasi.dengarkan(kerja / "asli.wav", narasi, kunci)
                 isi, akhir = susun(wav, adegan, kerja)
                 break
-            except RuntimeError:
+            except RuntimeError:  # jedanya tidak bisa dicocokkan dengan adegan, jadi suaranya dibuat ulang
                 if not sisa:
                     raise
+                potongan = [_suara_bagian(b, kerja, kunci, penutur) for b in bagian_suara(narasi)]
         (kerja / "musik.json").write_text(json.dumps({"adegan": isi, "akhir": akhir, "bibit": bibit}), encoding="utf-8")
         r = subprocess.run(["/usr/bin/nice", "-n", "5", sys.executable, "-B", str(Path(__file__).resolve()), "musik", str(kerja / "musik.json"), str(kerja / "musik.wav")], capture_output=True, text=True, timeout=240)
         if r.returncode:
             raise RuntimeError(f"musik gagal: {r.stderr.strip()[-200:]}")
-        rekam({"adegan": isi, "akhir": akhir, "kaki": kaki, "foto": ["data:image/jpeg;base64," + base64.b64encode(f).decode() for f in foto]}, kerja, keluar)
+        rekam({"adegan": isi, "akhir": akhir, "kaki": kaki, "kepala": kepala, "foto": ["data:image/jpeg;base64," + base64.b64encode(f).decode() for f in foto]}, kerja, keluar)
     return akhir
 
 

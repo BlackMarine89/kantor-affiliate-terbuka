@@ -1,4 +1,4 @@
-import os, sys, tempfile, unittest
+import os, shlex, sys, tempfile, unittest
 from pathlib import Path
 os.environ["KANTOR_DATA"] = tempfile.mkdtemp()
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -14,12 +14,14 @@ class Uji(unittest.TestCase):
         inti.siapkan(); a.atur(True); a.time.sleep = lambda s: None
         hp.tulis(tersambung=True, keterangan="ok")
         self.paket, self.layar, self.kirim = a.APLIKASI["instagram"], n("Profil", True), []
+        self.daftar_paket = ["com.instagram.android", "com.android.settings", "com.whatsapp", "com.custom.app"]
         hp.adb = self.adb
 
     def adb(self, *p, t=0):
         c = p[-1]
         if "mCurrentFocus" in c: return f"mCurrentFocus=Window{{ab u0 {self.paket}/x.Main}}"
         if "uiautomator" in c: return f"<?xml version='1.0'?><hierarchy>{self.layar}</hierarchy>"
+        if c == "pm list packages": return "\n".join(f"package:{x}" for x in self.daftar_paket)
         self.kirim.append(c); return ""
 
     def test_lihat_dan_ketuk(self):
@@ -49,18 +51,33 @@ class Uji(unittest.TestCase):
             with self.assertRaisesRegex(inti.Salah, "kata sandi"): a.pakai({"aksi": aksi, "isi": "x"})
         self.assertEqual(self.kirim, [])
 
-    def test_aplikasi_lain_dan_sakelar_mati(self):
-        self.paket = "com.whatsapp"
-        for x in ({"aksi": "ketuk", "isi": "Profil"}, {"aksi": "ketik", "isi": "x"}, {"aksi": "turun"}, {"aksi": "buka", "isi": "whatsapp"}):
-            with self.assertRaises(inti.Salah): a.pakai(x)
-        with self.assertRaises(inti.Salah): a.lihat()
+    def test_semua_aplikasi_dan_sistem_dibuka(self):
+        self.paket = "com.android.settings"
+        self.assertEqual(a.lihat()["aplikasi"], "settings")
+        self.assertEqual(a.lihat()["paket"], "com.android.settings")
+        self.assertIn("layar", a.pakai({"aksi": "ketuk", "isi": "Profil"}))
+        self.assertIn("layar", a.pakai({"aksi": "buka", "isi": "whatsapp"}))
+        self.assertIn("com.whatsapp", self.kirim[-1])
+        self.assertIn("layar", a.pakai({"aksi": "buka", "isi": "com.custom.app"}))
+        self.assertIn("com.custom.app", self.kirim[-1])
+        self.assertEqual(a.pakai({"aksi": "daftar", "isi": "custom"})["aplikasi"], ["com.custom.app"])
+        self.assertIn("layar", a.pakai({"aksi": "notifikasi"}))
+        self.assertIn("expand-notifications", self.kirim[-1])
+        self.assertIn("layar", a.pakai({"aksi": "pengaturan_cepat"}))
+        self.assertIn("expand-settings", self.kirim[-1])
+        self.assertIn("layar", a.pakai({"aksi": "aplikasi_terbaru"}))
+        self.assertIn("KEYCODE_APP_SWITCH", self.kirim[-1])
+        self.assertIn("ditutup", a.pakai({"aksi": "tutup_aplikasi", "isi": "whatsapp"})["hasil"])
+        self.assertEqual(self.kirim[-1], "am force-stop com.whatsapp")
+
+    def test_sakelar_mati_tetap_berfungsi(self):
         self.paket = a.APLIKASI["tiktok"]; a.perintah(["agen", "mati"])
         with self.assertRaisesRegex(inti.Salah, "dimatikan"): a.pakai({"aksi": "turun"})
+        with self.assertRaisesRegex(inti.Salah, "dimatikan"): a.lihat()
         self.assertEqual(self.kirim, [])
 
     def test_ketik_aman_dari_shell(self):
         a.pakai({"aksi": "ketik", "isi": "rak'; reboot $(id)"})
-        import shlex
         self.assertEqual(shlex.split(self.kirim[0]), ["input", "text", "rak';%sreboot%s$(id)"])
 
 

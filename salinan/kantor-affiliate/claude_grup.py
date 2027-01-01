@@ -25,13 +25,13 @@ else:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import inti
 
-AKHIR = datetime(2027, 1, 1)  # keputusan Pemilik: bisa dipakai sampai 31 Desember 2026
+AKHIR = datetime(2027, 1, 4)  # keputusan Pemilik: bisa dipakai sampai 3 Januari 2027
 PER_HARI, MAKS_TEKS, UMUR_KERJA = 60, 3500, 20 * 60
 SKEMA = """CREATE TABLE IF NOT EXISTS obrolan_claude(
   id INTEGER PRIMARY KEY, pesan_id INTEGER NOT NULL UNIQUE, oleh_id TEXT NOT NULL, oleh TEXT NOT NULL, teks TEXT NOT NULL, kutipan TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'baru' CHECK(status IN('baru','dibaca','dijawab')), waktu REAL NOT NULL, diubah REAL NOT NULL)"""
 TUTUP = "💤 Sesi Claude sedang tertutup. Pesan Anda disimpan dan dijawab setelah sesinya dibuka lagi."
-HABIS = "Bot Claude hanya bisa dipakai sampai 31 Desember 2026, jadi pesan ini tidak diteruskan. Bot kantor tetap berjalan seperti biasa."
+HABIS = "Bot Claude hanya bisa dipakai sampai 3 Januari 2027, jadi pesan ini tidak diteruskan. Bot kantor tetap berjalan seperti biasa."
 PENUH = f"Batas {PER_HARI} pesan per 24 jam sudah tercapai, supaya jatah Claude tidak habis. Coba lagi besok."
 
 
@@ -184,7 +184,7 @@ def tunggu():
     siapkan()
     while True:
         if datetime.now() >= AKHIR:
-            print("Masa pakai bot Claude sudah berakhir (31 Desember 2026). Jangan nyalakan penunggu ini lagi.")
+            print("Masa pakai bot Claude sudah berakhir (3 Januari 2027). Jangan nyalakan penunggu ini lagi.")
             return
         (inti.rumah() / "denyut-claude").touch()
         with inti.buka() as db:

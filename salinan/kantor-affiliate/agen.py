@@ -21,6 +21,8 @@ PENULIS = {"provider": "gemini", "model": "gemini-3.5-flash-lite"}
 PEMERIKSA_KLIP = {"provider": "openrouter", "model": "deepseek/deepseek-v4.1-flash"}
 
 # Dibandingkan 28 Des 2026 dengan arah cerita yang sama: ceritanya paling lucu dan nyambung. Gemini menjadi cadangannya.
+PENULIS_CADANGAN = {"provider": "gemini", "model": "gemini-3.5-flash"}  # diuji 31 Des 2026: cerita 2 menitnya nyambung, sedangkan flash-lite tidak
+JEDA_ULANG = 25  # detik
 PENULIS_DRAMA = {"provider": "openrouter", "model": "deepseek/deepseek-v4.1-flash"}
 
 SKEMA_KONTEN = {"type": "object", "additionalProperties": False, "required": ["hook", "naskah", "caption", "gambar"],
@@ -113,14 +115,16 @@ class Kantor:
         """Mengembalikan (hasil, model). Penulis memakai Gemini; bila gagal atau kuncinya kosong, memakai model utama."""
         pesan = [{"type": "text", "text": json.dumps(bahan, ensure_ascii=False)}]
         pilihan = [PENULIS] if penulis and (self.kunci("GEMINI_API_KEY") or self.kunci("GEMINI_API_KEY_2")) else []
-        if penulis == "drama" and self.kunci("OPENROUTER_API_KEY"):
-            pilihan.insert(0, PENULIS_DRAMA)
+        if penulis == "drama":
+            pilihan = ([PENULIS_DRAMA] if self.kunci("OPENROUTER_API_KEY") else []) + ([PENULIS_CADANGAN] * 2 if pilihan else []) + pilihan
         galat = None
-        for p in [*pilihan, {}]:
+        for i, p in enumerate([*pilihan, {}]):
+            if i and p and p is pilihan[i - 1]:  # server Gemini sering penuh sebentar, jadi dicoba lagi sebelum turun ke penulis yang lebih lemah
+                time.sleep(JEDA_ULANG)
             try:
                 r = self.ctx.llm.complete_structured(instructions=aturan, input=pesan, json_schema=skema, schema_name=tujuan,
                                                      purpose=f"kantor.{tujuan}", timeout=240,
-                                                     max_tokens=6000 if p is PENULIS else 28000 if p is PENULIS_DRAMA else 16000, **p)  # model utama memakai banyak token untuk berpikir dulu
+                                                     max_tokens=(16000 if penulis == "drama" else 6000) if p is PENULIS else 28000 if p in (PENULIS_DRAMA, PENULIS_CADANGAN) else 16000, **p)  # model utama memakai banyak token untuk berpikir dulu
                 if isinstance(r.parsed, dict) and all(k in r.parsed for k in skema["required"]):
                     return r.parsed, f"{r.provider}/{r.model}"
                 galat = RuntimeError("jawaban model tidak sesuai format")
@@ -221,10 +225,12 @@ class Kantor:
             f'--{batas}\r\nContent-Disposition: form-data; name="video"; filename="{berkas.name}"\r\nContent-Type: video/mp4\r\n\r\n'.encode() + isi + f"\r\n--{batas}--\r\n".encode()
         req = urllib.request.Request(f"https://api.telegram.org/bot{token}/sendVideo", badan, {"Content-Type": f"multipart/form-data; boundary={batas}"})
         try:
-            with urllib.request.urlopen(req, timeout=180) as r:
+            with urllib.request.urlopen(req, timeout=600) as r:  # video 2 menit sekitar 30 MB
                 r.read()
         except urllib.error.HTTPError as e:
             raise RuntimeError(f"Telegram menolak video ({e.code})") from None
+        except urllib.error.URLError as e:  # terputus saat mengunggah: videonya belum utuh diterima, jadi aman diulang
+            raise RuntimeError(f"pengiriman video terputus ({type(e.reason).__name__})") from None
         except Exception as e:
             raise Ragu(f"tidak ada kepastian dari Telegram ({type(e).__name__})") from None
 
@@ -336,7 +342,7 @@ class Kantor:
         kerja = {"konten": self.buat_konten, "kartu_produk": self.kartu_produk, "kartu_konten": self.kartu_konten,
                  "usul": self.usul, "klip": lambda d: video.tulis(d["klip"], self._tanya), "cek_klip": lambda d: video.periksa(d["klip"], self._lihat), "kirim_klip": self.kirim_klip,
                  "harian_tulis": lambda d: harian.tulis(d["harian"], self._tanya, sys.modules[__name__]), "harian_video": lambda d: harian.bikin(d["harian"], [k for k in (self.kunci("GEMINI_API_KEY"), self.kunci("GEMINI_API_KEY_2")) if k]),
-                 "ide_konten": lambda d: harian.buat_ide(self._tanya), "harian_kartu": self.kartu_harian, "harian_paket": self.paket_harian, "posting": lambda d: posting.kerjakan(d, self.kirim), "pilih_produk": lambda d: shopee_hp.pilih(d, self._tanya, self.kirim), "paket": self.paket, "mingguan": self.mingguan, "jadwal": self.jadwal, "lapor": lambda d: self.kirim(d.get("topik", "laporan"), d["teks"])}[j["jenis"]]
+                 "ide_konten": lambda d: harian.buat_ide(self._tanya), "harian_kartu": self.kartu_harian, "harian_paket": self.paket_harian, "posting": lambda d: posting.kerjakan(d, self.kirim), "pilih_produk": lambda d: shopee_hp.pilih(d, self._tanya, self.kirim), "ambil_foto_produk": lambda d: shopee_hp.kerjakan_foto(d, self.kirim), "paket": self.paket, "mingguan": self.mingguan, "jadwal": self.jadwal, "lapor": lambda d: self.kirim(d.get("topik", "laporan"), d["teks"])}[j["jenis"]]
         try:
             kerja(json.loads(j["data"]))
         except Ragu as e:

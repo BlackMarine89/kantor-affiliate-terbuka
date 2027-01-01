@@ -59,6 +59,12 @@ class Uji(unittest.TestCase):
         self.jalan(); f = [inti.foto_produk(self.produk()[0]["id"], n) for n in (1, 2)]; self.assertEqual([x.read_bytes() for x in f], self.foto); [x.unlink() for x in f]
         t = lambda s, x, y: g(x, y, x + 80, y + 40) | {"teks": s, "kelas": "android.widget.TextView"}
         self.assertEqual(s.letak_album([g(-300, 76, 312, 789), g(346, 76, 1059, 789), t("2/14", 200, 720), t("3/14", 950, 720)]), {3: [346, 76, 1059, 789]})
+        self.assertEqual(s.letak_album([g(34, 219, 745, 931), t("1/11", 622, 853)]), {1: [34, 219, 745, 931]})  # teks promosi pendek membuat albumnya lebih rendah
+
+    def test_produk_harus_sama_persis(self):
+        n = "Rak Bumbu Dapur Size MEDIUM || Rak Skincare || Rak Kosmetik ||"
+        self.assertTrue(s.sama(n, "Rak Bumbu Dapur Size MEDIUM || Rak Skincare || Rak Kosmetik")); self.assertFalse(s.sama(n, "Rak Bumbu Dapur Size Medium Full Kayu Pinus || Rak Bumbu"))
+        self.assertFalse(s.sama("Rak Bumbu", n)); self.assertTrue(s.sama(n + " Rak Dapur Serbaguna Minimalis", n))
 
     def test_tanpa_foto_tetap_jalan(self):
         self.foto = []; self.jalan(); p = self.produk()[0]; self.assertEqual(p["status"], "disetujui"); self.assertFalse(inti.foto_produk(p["id"]).exists())

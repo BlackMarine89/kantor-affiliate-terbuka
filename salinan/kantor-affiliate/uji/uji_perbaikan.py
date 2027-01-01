@@ -50,7 +50,7 @@ class Uji(unittest.TestCase):
             self.tanya.reset_mock(); self.eror("KeyError: 'z'"); pb.putaran()
             self.assertEqual(self.st(), ["ditolak"]); self.tanya.assert_not_called(); self.assertEqual(sum("berakhir" in x for x in self.pesan), 1)
             with self.assertRaises(inti.Salah): pb.perintah("cek", *IQ)
-        self.assertEqual(pb.AKHIR, datetime(2027, 1, 1))
+        self.assertEqual(pb.AKHIR, datetime(2027, 1, 4))
     def test_mati_dan_pengirim(self):
         with self.assertRaises(inti.Salah): pb.perintah("mati", "", "")
         pb.perintah("mati", *IQ); self.eror(); self.assertEqual(self.st(), []); pb.perintah("nyala", *IQ); pb.putaran(); self.assertEqual(self.st(), [])

@@ -7,7 +7,7 @@ import threading
 import time
 from datetime import datetime
 
-from . import atur, baca_video, harian, hp, hp_agen, inti, masuk, perbaikan, posting, riset, shopee_hp, video
+from . import atur, baca_video, harian, hp, hp_agen, impor_shopee, inti, masuk, minta_perbaikan, perbaikan, posting, riset, shopee_hp, shopee_mac, video
 from .agen import Kantor
 
 ANGKA = {"type": ["number", "null"]}
@@ -55,6 +55,51 @@ def _papan(a):
     return {"ringkasan": inti.ringkasan(), "produk": b["produk"][:30],
             "konten": [{k: v for k, v in r.items() if k not in ("naskah", "gambar")} for r in b["konten"][:30]],
             "konten_harian": [{"kode": f"C{h['id']}", "jenis": harian.NAMA[h["jenis"]], "judul": harian.sebut(h), "bagian": h["bagian"], "status": harian.STATUS[h["status"]], "caption": h["caption"], "keterangan": h["keterangan"]} for h in harian.daftar(20)], "pekerjaan": b["pekerjaan"][:10]}
+
+
+def _dasbor(a):
+    bagian = str(a.get("bagian") or "semua").strip().lower()
+    hasil = {}
+    if bagian in ("semua", "ringkasan", "produk", "konten", "sosmed"):
+        b = inti.papan()
+        hr = harian.daftar(25)
+        hasil["ringkasan"] = inti.ringkasan()
+        if bagian in ("semua", "produk"):
+            hasil["produk"] = [{"kode": f"P{p['id']}", "nama": p["nama"], "marketplace": p["marketplace"], "status": p["status"], "skor": p["skor"]["nilai"]} for p in b["produk"][:25]]
+        if bagian in ("semua", "konten"):
+            hasil["konten_produk"] = [{"kode": f"K{c['id']}", "hook": c["hook"], "produk": c["nama"], "status": c["status"], "versi": c["versi"]} for c in b["konten"][:20]]
+        if bagian in ("semua", "sosmed", "konten"):
+            hasil["konten_harian"] = [{"kode": f"C{h['id']}", "jenis": harian.NAMA[h["jenis"]], "judul": harian.sebut(h), "status": harian.STATUS[h["status"]], "url_post": h.get("url_post") or ""} for h in hr]
+            hasil["klip_video"] = [{"kode": f"V{v['id']}", "status": v.get("status"), "keterangan": video.keterangan(v)} for v in video.daftar(15)]
+        hasil["pekerjaan"] = b["pekerjaan"][:10]
+    if bagian in ("semua", "hp"):
+        hasil["hp"] = {
+            "status": hp.status(),
+            "agen_boleh": hp_agen.boleh(),
+            "posting_otomatis": posting.setelan(),
+            "kejadian_terakhir": hp.kejadian(),
+        }
+    if bagian in ("semua", "sistem", "jadwal"):
+        try:
+            akun = json.loads((inti.rumah() / "akun.json").read_text())
+        except (OSError, ValueError):
+            akun = {"keterangan": "belum dicek"}
+        hasil["sistem"] = {
+            "jadwal_hari_ini": [{"jam": f"{j:02d}.00", "tugas": n, "status": s} for j, n, _k, s in inti.jadwal_hari_ini(datetime.now())],
+            "rencana_7_hari": [{"hari": inti.HARI[t.weekday()], "jenis": harian.nama_rencana(harian.rencana(t))} for t in harian.tujuh_hari()],
+            "akun_chrome": akun,
+            "mesin_video": video.keadaan(),
+        }
+    if bagian in ("semua", "perbaikan", "sistem"):
+        hasil["perbaikan"] = [{"kode": f"F{r['id']}", "judul": r.get("judul"), "status": r.get("status")} for r in perbaikan.daftar(10)]
+    if bagian in ("semua", "komisi"):
+        hasil["komisi"] = inti.kinerja()
+    if bagian in ("semua", "riset"):
+        hasil["riset_terakhir"] = {
+            jenis: [{"id": r["id"], "topik": r.get("topik"), "status": r.get("status"), "ringkas": (r.get("isi") or "")[:300]} for r in riset.daftar(jenis)[:3]]
+            for jenis in ("produk", "marketing")
+        }
+    return hasil
 
 
 def _perintah(f):
@@ -167,6 +212,8 @@ def register(ctx):
         ("produk_catat", "Catat produk affiliate atau lengkapi datanya, lalu dapatkan skor. Kosongkan data yang tidak diketahui; jangan menebak.", PRODUK, _catat),
         ("produk_ajukan", "Ajukan produk ke topik Persetujuan. Setelah manusia menyetujui, Agen Konten menulis otomatis.",
          {"type": "object", "required": ["kode"], "properties": {"kode": {"type": "string", "description": "Contoh: P3"}}}, _ajukan),
+        ("produk_ambil_foto", "Ambil foto asli produk yang sudah ada di papan (mis. P9) lewat Shopee Affiliate di HP kantor dan simpan ke kantor/produk/ supaya foto asli produk tampil di video drama.js. Set lanjut_drama=true untuk langsung membuat video drama produk setelah foto tersimpan.",
+         {"type": "object", "required": ["kode"], "properties": {"kode": {"type": "string", "description": "Kode produk, contoh: P9"}, "lanjut_drama": {"type": "boolean", "description": "Jika true, langsung buat video drama P# setelah foto asli tersimpan."}}}, lambda a: {"hasil": shopee_hp.antrekan_foto(str(a.get("kode") or ""), bool(a.get("lanjut_drama")))}),
         ("produk_pilih_shopee", "Agen Riset membuka Shopee Affiliate di HP kantor, memilih satu produk, mengambil link komisinya, dan mencatatnya. Pakai ini bila diminta riset produk Shopee atau link affiliate; jangan meminta pengguna mengirim link sendiri.",
          {"type": "object", "properties": {"kata": {"type": "string", "description": "Kata kunci pencarian 2-5 kata. Kosongkan untuk memakai ide produk terbaru."}}}, lambda a: {"hasil": shopee_hp.antrekan(" ".join(str(a.get("kata") or "").split()))}),
         ("konten_buat", "Mulai membuat satu video konten harian (kode C) bila Pemilik atau Rekan memintanya di percakapan ini. Hasilnya masuk ke topik Persetujuan dan tidak diposting sebelum disetujui manusia. Baca skill konten-video-kantor untuk memilih jenis dan menyusun topiknya.",
@@ -174,6 +221,11 @@ def register(ctx):
                                                                     "produk": {"type": "string", "description": "Kode produk yang sudah disetujui, contoh P1. Hanya untuk drama dan produk."}}}, _buat),
         ("papan_lihat", "Lihat papan kerja: produk, konten, dan pekerjaan yang sedang berjalan.", kosong, _papan),
         ("kinerja_lihat", "Lihat komisi yang tercatat per marketplace dan per konten.", kosong, lambda a: inti.kinerja()),
+        ("shopee_impor", "Impor massal produk & link Shopee Affiliate dari tempelan Tautan Massal / daftar link / file CSV Shopee ke bank produk kantor.db (0 CAPTCHA, anti duplikat).", impor_shopee.SKEMA, impor_shopee.impor),
+        ("shopee_mac_lihat", "Buka dan baca seluruh fitur/halaman portal Shopee Affiliate (https://affiliate.shopee.co.id/: penawaran_produk, penawaran_toko, penawaran_brand, tautan_khusus, dashboard, laporan_konversi, laporan_klik, laporan_komisi, pembayaran, pengaturan_akun, open_api) dari Chrome kantor di Mac. Baca skill shopee-affiliate-kantor untuk panduan lengkap.", shopee_mac.SKEMA, shopee_mac.lihat),
+        ("minta_perbaikan", "Buka komunikasi dan kirim permintaan perbaikan ke Antigravity (AGY) atau Claude di Telegram saat Hermes mengalami kesulitan, error berulang, alat macet, atau membutuhkan perubahan kode/sistem.", minta_perbaikan.SKEMA, minta_perbaikan.ajukan),
+        ("dasbor_lihat", "Lihat seluruh informasi live dari Dashboard Kantor Affiliate (status HP, kejadian HP, jadwal hari ini, rencana 7 hari, akun login Chrome, mesin video, produk, konten, klip video, perbaikan error, riset terakhir, dan komisi).",
+         {"type": "object", "properties": {"bagian": {"type": "string", "enum": ["semua", "ringkasan", "hp", "sistem", "jadwal", "riset", "produk", "konten", "sosmed", "komisi", "perbaikan"], "description": "Bagian dashboard yang ingin dibaca. Default: semua."}}}, _dasbor),
     ]:
         ctx.register_tool(name=nama, toolset="kantor", schema={"name": nama, "description": ket, "parameters": skema}, handler=_alat(f), emoji="🗂️")
     for nama, ket, skema, f in [
@@ -200,6 +252,7 @@ def register(ctx):
         ("caption", _di_hp("K", hp.tampilkan_caption, "/caption K1"), "Tampilkan caption yang disetujui di HP", "K1"),
         ("sudahlogin", _perintah(masuk.perintah), "Lapor sudah login di Chrome kantor", ""),
         ("perbaikan", _perintah(perbaikan.perintah), "Eror dan perbaikan dari Claude", "pasang F1 / abaikan F1 / cek / mati / nyala"),
+        ("impor", _perintah(impor_shopee.perintah), "Impor massal link/CSV Shopee ke bank produk", "tempel link atau kosong untuk baca CSV terbaru"),
         ("ulang", _perintah(_ulang), "Coba lagi penulisan yang gagal", ""),
     ]:
         ctx.register_command(nama, f, description=ket, args_hint=contoh, busy_policy="dispatch")

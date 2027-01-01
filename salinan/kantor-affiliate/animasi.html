@@ -163,7 +163,7 @@ function gambar(T0){let i=0;while(i<D.adegan.length-1&&T0>=D.adegan[i+1].mulai)i
  if(a.tata!='cerita')el(540,880,470,470,i%2?'#DDEFE9':C.cr,0);
  g.save();if(i&&t<.28){g.translate((1-ease(t/.28))*240,0);g.globalAlpha=ease(t/.28)}A[a.tata](t,a);g.restore();
  let q=null;for(const x of D.teks)if(T0>=x.mulai-.05)q=x;if(q){const l=q.baris,h=l.length*80+44;at(540,1470,mix(.92,1,ease((T0-q.mulai+.05)/.16)),()=>{rr(-460,-h/2,920,h,30,C.ink,0);l.forEach((s,j)=>tx(s,0,(j-(l.length-1)/2)*80+3,54,j&&j==l.length-1?C.ye:C.w,'center',880))})}
- rr(90,1610,900,14,7,'#E0D3BC',0);rr(90,1610,Math.max(14,900*cl(T0/D.akhir)),14,7,C.or,0);tx(D.kaki,540,1662,30,'#6b7c80','center',940,'Arial')}
+ rr(90,1610,900,14,7,'#E0D3BC',0);rr(90,1610,Math.max(14,900*cl(T0/D.akhir)),14,7,C.or,0);if(D.kaki)tx(D.kaki,540,1662,30,'#6b7c80','center',940,'Arial')}
 (async()=>{D=await(await fetch('/data')).json();for(const u of D.foto||[]){const m=new Image();m.src=u;await m.decode();FOTO.push(m)}const kirim=async(u,m)=>{const b=await new Promise(r=>c.toBlob(r,'image/jpeg',m));await fetch(u,{method:'POST',body:b})};
 if(D.lembar){// lembar periksa semua benda dan tokoh
  const n=Object.keys(B);g.fillStyle=C.bg;g.fillRect(0,0,W,H);n.forEach((x,i)=>{const X=80+(i%8)*131,Y=80+(i/8|0)*170;at(X,Y,.33,()=>B[x](1.2));tx(x,X,Y+78,18,C.ink,'center',0,'Arial')});const ex=['biasa','senang','kaget','takut','bingung','sedih','marah'];Object.keys(ORANG).forEach((o,j)=>ex.forEach((x,i)=>orang(o,85+i*150,1560+j*130-10,.27,1,x,i==0&&j==0)));await kirim('/s0',.92)}

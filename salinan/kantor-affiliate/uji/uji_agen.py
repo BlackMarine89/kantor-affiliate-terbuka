@@ -4,7 +4,7 @@ from unittest import mock
 P = Path(__file__).resolve().parents[1]
 s = importlib.util.spec_from_file_location("kantor", P / "__init__.py", submodule_search_locations=[str(P)])
 kantor = importlib.util.module_from_spec(s); sys.modules["kantor"] = kantor; s.loader.exec_module(kantor)
-inti, agen = kantor.inti, sys.modules["kantor.agen"]
+inti, agen = kantor.inti, sys.modules["kantor.agen"]; agen.JEDA_ULANG = 0
 HARIAN = inti.JADWAL.pop("harian")  # diuji di uji_harian.py; di sini tidak boleh memanggil riset sungguhan
 BAIK = {"hook": "Dapur sempit?", "naskah": "0-3 detik: dapur.", "caption": "Rak bumbu. Link affiliate di bio.", "gambar": ["rak"]}
 LOLOS = {"penilaian": [{"nomor": i, "klaim_produk": "", "didukung_data": True, "masalah": ""} for i in range(1, 40)]}

@@ -158,11 +158,17 @@ def bersih(promo: str) -> str:
     return "\n".join(b for b in baris if b)
 
 
+def sama(a: str, b: str) -> bool:
+    """Nama yang sama persis, tanpa membedakan tanda baca dan spasi. Nama yang hanya mirip bisa jadi barang toko lain."""
+    a, b = (re.sub(r"[^a-z0-9]", "", x.lower()) for x in (a, b))
+    return a == b or min(len(a), len(b)) >= 45 and (a.startswith(b) or b.startswith(a))  # nama panjang kadang terpotong di layar
+
+
 def cari_kartu(nama: str) -> tuple[dict, list[dict]]:
     """Menggulir hasil pencarian sampai produknya terlihat. -> (kartu, isi layar)"""
     for _ in range(4):
         l = posting.layar()
-        if k := next((k for k in kartu(l) if k["nama"] == nama), None):
+        if k := next((k for k in kartu(l) if sama(k["nama"], nama)), None):
             return k, l
         posting._sh("input swipe 540 1700 540 800 500")
         posting._tidur(2)
@@ -188,7 +194,7 @@ def letak_album(l: list[dict]) -> dict[int, list[int]]:
     hasil = {}
     for b in l:
         q = b["kotak"]
-        if b["kelas"].endswith("ImageView") and q[1] < 200 and q[2] - q[0] > 690 and q[3] - q[1] > 690:
+        if b["kelas"].endswith("ImageView") and q[1] < 400 and q[2] - q[0] > 690 and q[3] - q[1] > 690:
             for t in l:
                 x, y = (t["kotak"][0] + t["kotak"][2]) // 2, (t["kotak"][1] + t["kotak"][3]) // 2
                 if (m := re.fullmatch(r"(\d+)/\d+", t["teks"])) and q[0] < x < q[2] and q[1] < y < q[3]:
@@ -204,7 +210,7 @@ def ambil_album(k: dict, banyak: int = 5) -> list[bytes]:
     foto: dict[int, bytes] = {}
     l = posting.layar()
     for _ in range(banyak + 3):
-        kanan = [b["kotak"][0] for b in l if b["kelas"].endswith("ImageView") and b["kotak"][1] < 200 and b["kotak"][3] - b["kotak"][1] > 690 and b["kotak"][0] > 367]
+        kanan = [b["kotak"][0] for b in l if b["kelas"].endswith("ImageView") and b["kotak"][1] < 400 and b["kotak"][3] - b["kotak"][1] > 690 and b["kotak"][0] > 367]
         geser = min(800, max(120, min(kanan, default=780) - 180))  # foto berikutnya dibawa ke tengah, bukan digeser dengan jarak tetap
         posting._sh(f"input swipe 960 430 {960 - geser} 430 1200")
         posting._tidur(1)
@@ -349,3 +355,70 @@ def pilih(d: dict, tanya, kirim):
         s = inti.skor(inti.ambil(db, "produk", id_))
     kirim("riset", "\n".join([f"🛒 Produk dipilih: P{id_}", c["nama"], f"{inti.rp(c['harga'])} · komisi s.d. {c['komisi_persen']:g}% (sekitar {inti.rp(s['per_jual'])} per penjualan) · terjual {c['terjual']:,}+".replace(",", "."),
                                f"Alasan: {r['alasan']}", f"Link komisi: {link}", "", "Dipakai pada giliran video produk berikutnya. Buat sekarang: /harian produk", f"Tidak cocok: /tolak P{id_} alasan"]))
+
+
+def antrekan_foto(kode: str, lanjut_drama: bool = False) -> str:
+    """Antrekan pengambilan foto asli produk dari Shopee Affiliate lewat HP kantor."""
+    k, id_, _ = inti.baca_kode(str(kode or ""))
+    if k != "P":
+        raise inti.Salah("Sebutkan kode produk, contohnya P9.")
+    with inti.buka() as db:
+        p = inti.ambil(db, "produk", id_)
+    with inti.ubah() as db:
+        if db.execute("SELECT 1 FROM pekerjaan WHERE jenis='ambil_foto_produk' AND status IN('antri','jalan')").fetchone():
+            return "Pekerja Hermes masih mengambil foto produk lain di HP. Tunggu sebentar."
+        inti.antre(db, f"foto:P{id_}:{time.time():.0f}", "ambil_foto_produk", {"produk_id": id_, "lanjut_drama": bool(lanjut_drama)})
+    return f"Hermes mengantrekan pengambilan foto asli P{id_} ({p['nama'][:50]}) lewat HP kantor" + (" lalu otomatis membuat video drama P" + str(id_) + "." if lanjut_drama else ".")
+
+
+def foto_dari_hp(nama: str) -> list[bytes]:
+    """Foto asli produk dengan nama yang persis sama di Shopee Affiliate."""
+    kata = " ".join(w for w in re.sub(r"[^A-Za-z0-9\s-]", " ", nama).split() if len(w) > 1)
+    with posting.pakai_hp():
+        buka_affiliate()
+        cari(kata[:60].rsplit(" ", 1)[0] if len(kata) > 60 else kata)
+        return ambil_foto(nama)
+
+
+def lengkapi_foto(id_: int) -> bool:
+    """Dipanggil sebelum naskah produk ditulis. True bila foto aslinya ada. HP yang sedang dipakai orang membuat pekerjaannya menunggu."""
+    if inti.foto_produk(id_, 1).exists():
+        return True
+    with inti.buka() as db:
+        p = inti.ambil(db, "produk", id_)
+    if p["marketplace"] != "shopee":
+        return False
+    try:
+        foto = foto_dari_hp(p["nama"])
+    except (Gagal, inti.Salah, subprocess.TimeoutExpired):
+        return False
+    for n, f in enumerate(foto, 1):
+        inti.foto_produk(id_, n).write_bytes(f)
+    return bool(foto)
+
+
+def kerjakan_foto(d: dict, kirim):
+    """Dijalankan oleh pekerja Hermes (agen.py): ambil foto asli produk di Shopee HP lalu simpan ke kantor/produk/."""
+    id_ = int(d["produk_id"])
+    with inti.buka() as db:
+        p = inti.ambil(db, "produk", id_)
+    try:
+        foto = foto_dari_hp(p["nama"])
+    except Gagal as e:
+        return kirim("riset", f"⚠️ Foto asli P{id_} belum bisa diambil lewat HP: {e}.")
+    if not foto:
+        return kirim("riset", f"⚠️ Foto asli P{id_} belum berhasil diambil dari layar Shopee HP.")
+    for n, f in enumerate(foto, 1):
+        inti.foto_produk(id_, n).write_bytes(f)
+    pesan = f"📸 Foto asli P{id_} ({p['nama'][:60]}) berhasil disimpan oleh Hermes ({len(foto)} foto)."
+    if d.get("lanjut_drama"):
+        try:
+            if __package__:
+                from . import harian as _harian
+            else:
+                import harian as _harian
+            hasil_v = _harian.perintah(f"drama P{id_}", "agen")
+            pesan += "\n" + str(hasil_v)
+        except Exception as e:
+            pesan += f"\nCatatan lanjut video: {e}"
+    kirim("riset", pesan)

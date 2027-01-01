@@ -187,3 +187,43 @@ def putaran(kirim):
         h = d["hasil"]
         kirim("laporan", f"✅ Shopee Affiliate tersambung lewat Open API.\n\n{HARI} hari terakhir: {h['baru'] + h['diperbarui']} pesanan. Diperbarui otomatis tiap 6 jam.\n\n"
               "Supaya komisi terhubung ke kontennya, isi Sub ID dengan kode konten, misalnya K5, saat membuat link affiliate.")
+
+
+KOLOM_PRODUK = "nodes{itemId productName commissionRate commission priceMin priceMax sales ratingStar shopName productLink offerLink imageUrl} pageInfo{hasNextPage page limit}"
+
+
+def penawaran_produk(kata: str = "", limit: int = 15, halaman: int = 1) -> dict:
+    """Membaca daftar produk & komisi dari Shopee Affiliate Open API (productOfferV2) tanpa browser dan tanpa CAPTCHA."""
+    app, rahasia = kunci()
+    if not (app and rahasia):
+        raise Tolak("Kunci Open API Shopee belum diisi. Jalankan di Mac kantor: /Users/NAMA/kantor-affiliate-terbuka/isi-kunci.sh shopee")
+    limit = max(1, min(int(limit or 15), 30))
+    halaman = max(1, int(halaman or 1))
+    kata = " ".join(str(kata or "").split())[:100]
+    syarat = [f"listType:1", f"sortType:2", f"page:{halaman}", f"limit:{limit}"]
+    if kata:
+        syarat.append(f"keyword:{json.dumps(kata)}")
+    data = minta(app, rahasia, f"{{productOfferV2({','.join(syarat)}){{{KOLOM_PRODUK}}}}}")["productOfferV2"]
+    produk = []
+    for n in data.get("nodes") or []:
+        produk.append({
+            "item_id": n.get("itemId"),
+            "nama": n.get("productName"),
+            "harga_min": n.get("priceMin"),
+            "harga_max": n.get("priceMax"),
+            "komisi_persen": round(float(n.get("commissionRate") or 0) * 100, 2) if float(n.get("commissionRate") or 0) <= 1 else n.get("commissionRate"),
+            "komisi_rp": n.get("commission"),
+            "terjual": n.get("sales"),
+            "rating": n.get("ratingStar"),
+            "toko": n.get("shopName"),
+            "link_affiliate": n.get("offerLink") or n.get("productLink"),
+            "link_produk": n.get("productLink"),
+        })
+    return {
+        "sumber": "Shopee Affiliate Open API (productOfferV2)",
+        "kata": kata,
+        "halaman": halaman,
+        "jumlah": len(produk),
+        "ada_halaman_berikutnya": bool((data.get("pageInfo") or {}).get("hasNextPage")),
+        "produk": produk,
+    }

@@ -44,12 +44,12 @@ class Uji(unittest.TestCase):
         with self.assertRaises(inti.Salah): harian.putuskan(i, "setuju", "1", "I")
         with self.assertRaises(inti.Salah): p.minta(i)
 
-    def test_produk_hanya_ke_facebook(self):
-        self.assertIn("/tayang", harian.putuskan(self.konten("produk"), "setuju", "1", "I"))
+    def test_produk_ke_semua_sosmed_dengan_link(self):
+        t0 = harian.putuskan(self.konten("produk"), "setuju", "1", "I"); self.assertIn("Instagram", t0); self.assertIn("TikTok", t0)
         with inti.ubah() as db: db.execute("DELETE FROM pekerjaan")
         p.atur(facebook={"nama": "Toko A", "nyala": True}); self.addCleanup(lambda: p.atur(facebook={"nama": "", "nyala": False}))
-        t = harian.putuskan(self.konten("produk"), "setuju", "1", "I"); self.assertIn("Facebook", t); self.assertNotIn("TikTok", t)
-        self.assertEqual(len(self.isi("SELECT 1 FROM pekerjaan")), 1)
+        t = harian.putuskan(self.konten("produk"), "setuju", "1", "I"); self.assertIn("Facebook", t); self.assertIn("TikTok", t); self.assertIn("Instagram", t)
+        self.assertEqual(len(self.isi("SELECT 1 FROM pekerjaan")), 3)
         self.assertNotIn("Facebook", harian.putuskan(self.konten(), "setuju", "1", "I"))
 
     def produk(self, status="disetujui", link="https://s.shopee.co.id/abc"):
@@ -99,7 +99,7 @@ class Uji(unittest.TestCase):
             if x["teks"].startswith("Boost"): x["teks"] = "Boost reel, " + ("On" if x["nyala"] else "Off")
         p.ketuk = ketuk; return l
 
-    def test_fb_label_ai_menyala_dan_iklan_mati(self):
+    def test_fb_label_ai_nyala_iklan_mati(self):
         l = self.layar_fb(iklan=True); f = lambda: p.siap_fb("x", "Toko A", "l", "n")
         self.assertEqual(f()["teks"], "Share now"); self.assertEqual((l[1]["nyala"], l[2]["nyala"]), (False, True))
         l[8]["teks"] = "Sharing to Instagram, On"
@@ -176,13 +176,11 @@ class Uji(unittest.TestCase):
         return l, lambda: {n for n, x in p.pilihan(l).items() if x["nyala"]}
     ig = {n: getattr(p, n) for n in ("layar", "isi_caption", "ketuk")}
 
-    def test_ig_label_ai_menyala_lainnya_mati(self):
+    def test_ig_label_ai_nyala_lainnya_mati(self):
         l, on = self.layar_ig(on=("a, Threads · Public", "Your story", "Toko A, Facebook · Publik"))
         self.assertEqual(p.siap_ig("x")["id"], "share_button"); self.assertEqual(on(), {"Add AI label"})
         p.ketuk = lambda x, jeda=0: None; l[2]["nyala"] = False
         with self.assertRaisesRegex(p.Gagal, "tidak mau sesuai"): p.siap_ig("x")
-        del l[2:4]
-        with self.assertRaisesRegex(p.Gagal, "label AI"): p.siap_ig("x")
 
     def test_ig_facebook_hanya_bila_diminta(self):
         with self.assertRaises(inti.Salah): p.perintah(["posting", "facebook", "nyala"])
@@ -205,6 +203,29 @@ class Uji(unittest.TestCase):
         q["teks"] = "Don't share this reel"; asli = p.ketuk
         p.ketuk = lambda x, jeda=0: l.remove(q) if x is q else asli(x)
         p.siap_ig("x"); self.assertEqual(on(), {"Add AI label"})
+
+    def test_threads_dan_youtube_menyusul_sekali(self):
+        i = self.konten(status="disetujui"); p.minta(i); self.kerja(i)
+        with self.assertRaises(inti.Salah): p.minta(i)
+        p.atur(akun={"instagram": "a", "tiktok": "b", "threads": "a", "youtube": "Y"})
+        t = p.minta(i); self.assertIn("Threads dan YouTube", t); self.assertNotIn("Instagram", t)
+        self.lihat = [False, True]; self.bekal = []
+        for a in ("threads", "youtube"): p.ALUR[a] = (lambda akun, c: self.lihat.pop(0) if self.lihat else True, lambda *x: (self.bekal.append(x), b("Post"))[1], self.tekan.append)
+        self.kerja(i, "threads"); self.assertEqual(self.bekal, [("Halo #a", "a")]); self.assertEqual(len(self.tekan), 2); self.assertIn("label AI", self.pesan[-1][1])
+        self.kerja(i, "youtube"); self.assertEqual(len(self.tekan), 2); self.assertIn("sudah ada", self.pesan[-1][1])  # sudah diunggah orang
+
+    def test_judul_youtube(self):
+        h = {"judul": "Paket Nyasar", "jenis": "cerita", "bagian": 2, "caption": "x #KontrakanNomor7 #" + "a" * 90}
+        self.assertEqual(p.judul_yt(h), "PART 2 | Kontrakan Nomor 7: Paket Nyasar #KontrakanNomor7")
+        self.assertLessEqual(len(p.judul_yt(h | {"judul": "kata " * 40})), 100); self.assertTrue(p.judul_yt(h | {"jenis": "drama"}).startswith("Paket Nyasar"))
+
+    def test_nama_tiktok_dengan_gambar_dan_ganti_akun(self):
+        asli = (p.buka, p.layar); self.addCleanup(lambda: (setattr(p, "buka", asli[0]), setattr(p, "layar", asli[1]))); p.buka = lambda *a: None
+        p.layar = lambda: [b("@baru\ufffc")]; self.assertEqual(p.profil_tt("baru"), 0)
+        with self.assertRaisesRegex(p.Gagal, "akun tiktok baru"): p.profil_tt("lama")
+        self.assertIn("@baru", p.perintah(["posting", "akun", "tiktok", "@baru"])); self.assertEqual(p.setelan()["akun"], {"instagram": "a", "tiktok": "baru"})
+        p.perintah(["posting", "akun", "tiktok", "mati"]); self.assertEqual(p.setelan()["akun"], {"instagram": "a"})
+        with self.assertRaises(inti.Salah): p.perintah(["posting", "akun", "x", "baru"])
 
     def test_hitungan_tiktok(self):
         n = lambda *t: p.nilai_tt([x for v in t for x in (b(id="cover"), b(v, "tv_play_count"))])

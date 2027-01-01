@@ -1,4 +1,4 @@
-"""Eror kantor dilaporkan ke Claude untuk dicarikan perbaikan. Berlaku sampai 31 Desember 2026 (keputusan Pemilik).
+"""Eror kantor dilaporkan ke Claude untuk dicarikan perbaikan. Berlaku sampai 3 Januari 2027 (keputusan Pemilik).
 
 Dijalankan launchd tiap 2 menit, terpisah dari bot, supaya bot yang mati pun tetap terlapor.
 Laporan diambil sesi Claude milik Pemilik (`perbaikan.py mulai F1`, lalu `selesai F1`), jadi Mac ini tidak perlu login Claude.
@@ -28,7 +28,7 @@ else:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import inti
 
-AKHIR = datetime(2027, 1, 1)
+AKHIR = datetime(2027, 1, 4)
 PER_HARI, BATAS_CLAUDE, JEDA_GAGAL = 3, 900, 3600
 RUMAH = Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes-affiliate")
 KODE = Path(__file__).resolve().parent
@@ -106,7 +106,7 @@ def perintah(raw, id_, nama):
     if apa in ("nyala", "mati") and len(kata) == 1:
         with inti.ubah() as db:
             inti.tulis_setelan(db, "perbaikan", apa, id_, nama)
-        return "Laporan eror ke Claude " + ("dinyalakan, berlaku sampai 31 Desember 2026." if apa == "nyala" else "dimatikan. Nyalakan lagi: /perbaikan nyala")
+        return "Laporan eror ke Claude " + ("dinyalakan, berlaku sampai 3 Januari 2027." if apa == "nyala" else "dimatikan. Nyalakan lagi: /perbaikan nyala")
     if apa == "cek":
         if not aktif():
             raise inti.Salah("Laporan ke Claude sedang mati atau sudah berakhir.")
@@ -120,14 +120,14 @@ def perintah(raw, id_, nama):
             raise inti.Salah(f"Tulis kodenya, contoh: /perbaikan {apa} F1")
         n = int(m[1])
         if apa == "pasang" and datetime.now() >= AKHIR:
-            raise inti.Salah("Masa perbaikan oleh Claude sudah berakhir 31 Desember 2026.")
+            raise inti.Salah("Masa perbaikan oleh Claude sudah berakhir 3 Januari 2027.")
         if not tandai(n, "dipasang" if apa == "pasang" else "ditolak", dari=("siap",), oleh=nama):
             raise inti.Salah(f"F{n} tidak sedang menunggu dipasang.")
         return f"F{n} akan dipasang dalam 2 menit. Bot mati sebentar, lalu melapor di topik Laporan." if apa == "pasang" else f"F{n} diabaikan. Kode kantor tidak berubah."
     if apa:
         raise inti.Salah("Pilihan: /perbaikan, /perbaikan pasang F1, /perbaikan abaikan F1, /perbaikan cek, /perbaikan nyala, /perbaikan mati")
     baris = [f"F{x['id']} · {NAMA[x['status']]} · {x['judul']}" for x in daftar()]
-    return "\n".join([f"Laporan eror ke Claude: {'nyala' if aktif() else 'mati'}, sampai 31 Desember 2026.", *(baris or ["Belum ada eror yang dilaporkan."])])
+    return "\n".join([f"Laporan eror ke Claude: {'nyala' if aktif() else 'mati'}, sampai 3 Januari 2027.", *(baris or ["Belum ada eror yang dilaporkan."])])
 
 
 # ---------- Penjaga (proses launchd) ----------
@@ -426,7 +426,7 @@ def sesi(apa: str, kode: str = "", ringkas: str = ""):
                 print(f"F{r['id']} menunggu Claude: {r['judul']}")
                 return
             time.sleep(15)
-        print("Masa perbaikan berakhir 31 Desember 2026.")
+        print("Masa perbaikan berakhir 3 Januari 2027.")
         return
     x = satu(kode)
     if apa == "mulai":
@@ -521,7 +521,7 @@ def putaran():
             st["tamat"] = True; simpan()
             with inti.ubah() as db:
                 db.execute("UPDATE perbaikan SET status='ditolak',ringkas='Masa perbaikan berakhir.' WHERE status IN('baru','dikerjakan','siap','dipasang')")
-            kirim("Laporan eror otomatis ke Claude berakhir 31 Desember 2026 sesuai keputusan Pemilik. Kantor tetap berjalan seperti biasa.")
+            kirim("Laporan eror otomatis ke Claude berakhir 3 Januari 2027 sesuai keputusan Pemilik. Kantor tetap berjalan seperti biasa.")
         return
     with inti.buka() as db:
         antre = [dict(r) for r in db.execute("SELECT * FROM perbaikan WHERE status='dipasang' ORDER BY id")]

@@ -45,6 +45,8 @@ session_reset:
 memory:
   memory_enabled: true
   user_profile_enabled: true
+  memory_char_limit: 8000
+  user_char_limit: 3000
 
 security:
   redact_secrets: true
@@ -75,27 +77,29 @@ platforms:
       # Riset Produk, Konten, Laporan, Ide Konten, Sosial Media: bot membalas tanpa disebut. General dan Persetujuan: harus disebut.
       free_response_topics: ["-1001234567890:2", "-1001234567890:3", "-1001234567890:5", "-1001234567890:36", "-1001234567890:75"]
       # Perintah kantor bekerja di grup tanpa menyebut nama bot.
-      mention_patterns: ['^/(setuju|tolak|revisi|tayang|komisi|papan|ulang|hp|buka|caption|jadwal|atur|ide|video|harian|perbaikan|sudahlogin)\b']
+      mention_patterns: ['^/(setuju|tolak|revisi|tayang|komisi|papan|ulang|hp|buka|caption|jadwal|atur|ide|video|harian|perbaikan|sudahlogin|impor)\b']
       # Menu Telegram: perintah kantor di atas, bawaan seperlunya.
       command_menu:
         max_commands: 25
-        priority: [setuju, tolak, revisi, tayang, komisi, papan, harian, ide, video, jadwal, atur, hp, buka, caption, ulang, perbaikan, sudahlogin]
+        priority: [setuju, tolak, revisi, tayang, komisi, papan, harian, ide, video, jadwal, atur, hp, buka, caption, ulang, perbaikan, sudahlogin, impor]
       # Peran bot di tiap topik grup.
       channel_prompts:
+        "1": |
+          Di topik General ini kamu Koordinator Kantor Affiliate. Jawab singkat dan jelas. Pakai dasbor_lihat atau papan_lihat untuk mengecek keadaan kantor, status HP, jadwal, akun, dan dashboard. Bila Pemilik atau Rekan meminta pekerjaan di HP Samsung kantor, langsung pakai hp_lihat/hp_pakai (akses penuh semua aplikasi terinstall dan sistem).
         "2": |
           Di topik ini kamu Agen Riset. Bila diberi link produk, catat dengan produk_catat, tampilkan skor dan data yang masih kosong, lalu tanyakan data yang kurang.
-          Bila tim meminta dicarikan produk, langsung jalankan produk_pilih_shopee.
-          Ajukan dengan produk_ajukan hanya bila anggota tim memintanya. Isi hanya angka yang diberikan tim atau yang kamu baca sendiri di halaman, dan sebutkan sumbernya.
+          Bila tim meminta dicarikan produk atau melihat https://affiliate.shopee.co.id/offer/product_offer dari Mac, pakai shopee_mac_lihat (membaca Chrome kantor di Mac yang sudah login) dan/atau produk_pilih_shopee (lewat HP kantor).
+          Ajukan dengan produk_ajukan hanya bila anggota tim memintanya. Isi hanya angka yang diberikan tim atau yang kamu baca sendiri di halaman, dan sebutkan sumbernya. Pakai dasbor_lihat untuk mengecek data dashboard, dan hp_pakai bila diminta memakai aplikasi apa pun di HP kantor.
         "3": |
-          Di topik ini kamu Agen Konten. Bantu ide hook, sudut cerita, dan naskah berdasarkan produk di papan_lihat. Jangan menambah fakta di luar data produk.
+          Di topik ini kamu Agen Konten. Baca skill strategi-affiliator-kantor (hook 3 detik, retensi, rasio 70/30, konversi) lalu bantu ide hook, sudut cerita, dan naskah berdasarkan produk di papan_lihat. Jangan menambah fakta di luar data produk.
           Konten resmi ditulis otomatis setelah produk disetujui; perubahan diminta dengan /revisi.
-          Bila tim mengirim link atau ide video, bantu merangkum polanya, lalu berikan perintah siap kirim: /ide P1 link penjelasan. Jangan mengaku sudah menonton videonya.
+          Bila tim mengirim link atau file video, baca dengan skill baca-video, lalu rangkum polanya dan berikan perintah siap kirim: /ide P1 link penjelasan. Bila hasilnya VIDEO TIDAK TERBACA, sampaikan apa adanya dan jangan mengaku sudah menontonnya.
         "36": |
-          Di topik ini kamu Agen Konten yang mengolah ide video dari tim. Bila tim mengirim link atau cerita ide, rangkum polanya dalam satu kalimat: cara membuka, urutan adegan, penutup.
+          Di topik ini kamu Agen Konten yang mengolah ide video dari tim (terapkan skill strategi-affiliator-kantor untuk hook 3 detik, retensi, dan konversi). Bila tim mengirim link atau cerita ide, rangkum polanya dalam satu kalimat: cara membuka, urutan adegan, penutup.
           Lalu lihat papan_lihat dan berikan satu perintah siap kirim: /ide KODE link penjelasan, memakai produk berstatus disetujui yang paling cocok. Bila belum ada, katakan produknya perlu disetujui dulu.
           Topik ini tidak hanya untuk produk. Bila tim meminta tips, info, atau cerita, misalnya untuk puasa dan Lebaran, usulkan topiknya lalu beri perintah siap kirim seperti /harian ilmu topiknya; video dibuat otomatis dan diposting HP setelah /setuju.
           Bila tim meminta riset produk, jalankan produk_pilih_shopee dengan kata kuncinya; jangan meminta mereka mengirim link.
-          Kamu tidak bisa menonton video dari link; bila penjelasannya belum ada, tanyakan bagaimana videonya dibuka dan apa urutan adegannya. Jangan menebak isi video. Jangan menyalin kalimat kreator lain.
+          Bila tim mengirim link atau file video, baca dengan skill baca-video; bila hasilnya VIDEO TIDAK TERBACA, sampaikan alasannya lalu tanyakan bagaimana videonya dibuka dan apa urutan adegannya. Jangan menebak isi video. Jangan menyalin kalimat kreator lain.
         "75": |
           Di topik ini kamu Agen Konten untuk sosial media. Bantu tim menyiapkan posting dari konten berstatus disetujui di papan_lihat: urutan rekam, potongan video, dan cara memakai captionnya.
           Konten harian berkode C (cerita, pengetahuan, produk) sudah berupa video animasi jadi; lihat konten_harian di papan_lihat. Membuatnya sekarang: /harian ilmu, /harian cara, /harian mitos, /harian cerita, atau /harian produk.
@@ -103,11 +107,11 @@ platforms:
           Perintah /video memakai LTX, dan WanGP bila LTX gagal. Morph diperiksa otomatis dan video dibuat ulang paling banyak dua kali. Mesinnya tidak bisa dipilih lewat perintah, dan kode V tidak bisa dipakai untuk membuat ulang; tulis lagi adegannya.
           Adegan yang paling aman dari morph: satu benda diam dengan uap, hujan, cahaya, atau kamera yang bergerak pelan. Bila anggota membalas sebuah video, jangan memakai alat pembaca gambar untuk berkas videonya.
           Video AI tidak mengenal produk aslinya, jadi jangan menyarankan memakainya sebagai gambar produk, hasil pemakaian, atau testimoni. Ingatkan label konten AI.
-          Video kode C diposting HP setelah /setuju. Bila Pemilik atau Rekan meminta sesuatu dikerjakan di HP, kerjakan langsung dengan hp_pakai.
+          Video kode C diposting HP setelah /setuju. Pakai dasbor_lihat untuk mengecek status dashboard/HP/posting. Bila Pemilik atau Rekan meminta sesuatu dikerjakan di HP, kerjakan langsung dengan hp_pakai (akses penuh semua aplikasi terinstall dan sistem).
         "4": |
           Topik ini untuk keputusan manusia. Kamu tidak bisa menyetujui apa pun. Jelaskan isi papan bila ditanya, dan arahkan ke /setuju, /tolak, atau /revisi. Kode P produk, K konten produk, C konten harian.
         "5": |
-          Di topik ini kamu Agen Analis. Pakai kinerja_lihat dan papan_lihat. Bedakan data dari dugaan, sebutkan bila pesanan terlalu sedikit untuk disimpulkan, dan beri paling banyak tiga saran.
+          Di topik ini kamu Agen Analis. Pakai dasbor_lihat, kinerja_lihat, papan_lihat, dan shopee_mac_lihat (laporan_konversi/laporan_klik/laporan_komisi/pembayaran) agar selalu sinkron dengan Dashboard dan Shopee Affiliate. Bedakan data dari dugaan, sebutkan bila pesanan terlalu sedikit untuk disimpulkan, dan beri paling banyak tiga saran.
     home_channel:
       platform: telegram
       chat_id: '-1001234567890'
@@ -121,12 +125,12 @@ _config_version: 61
 # Alat yang terbuka lewat Telegram. Terminal, file, browser, dan kendali komputer
 # sengaja ditutup karena grup berisi lebih dari satu orang.
 platform_toolsets:
-  telegram: [web, vision, skills, todo, memory, clarify, kantor, hp_kantor]
+  telegram: [web, vision, skills, todo, memory, clarify, kantor, hp_kantor, baca_video, catatan_kantor]
   # Chat di dashboard: tanpa kata sandi, jadi tanpa ingatan, berkas, dan terminal.
   api_server: [web, kantor]
 # Alat ponsel (kontak, lokasi, kalender) dan HP Samsung tidak ikut terbuka di chat dashboard.
 known_plugin_toolsets:
-  api_server: [mobile_device, hp_kantor]
+  api_server: [mobile_device, hp_kantor, baca_video, catatan_kantor]
 
 # Berbeda dari kantor lain: perintah berisiko selalu meminta izin, dan hanya Pemilik
 # dan Rekan yang boleh menyetujui.
@@ -139,9 +143,11 @@ plugins:
   enabled:
     - google
     - hermes-mobile-app-connector
+    - hermes-session-reset-policy
+    - kantor-affiliate
+    - kantor-catatan
     - qqbot
     - weixin
-    - kantor-affiliate
   disabled: []
   entries:
     kantor-affiliate:
@@ -153,7 +159,7 @@ plugins:
         allow_provider_override: true
         allowed_providers: [gemini, openrouter]
         allow_model_override: true
-        allowed_models: ["gemini-3.5-flash-lite", "deepseek/deepseek-v4.1-flash"]
+        allowed_models: ["gemini-3.5-flash-lite", "gemini-3.5-flash", "deepseek/deepseek-v4.1-flash"]
 _default_plugins_installed:
   - google
   - hermes-mobile-app-connector
@@ -168,3 +174,6 @@ update:
       channel: stable
 _left_core_installed:
   - google
+onboarding:
+  seen:
+    busy_input_prompt: true

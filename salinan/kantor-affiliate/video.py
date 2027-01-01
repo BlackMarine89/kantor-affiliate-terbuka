@@ -206,7 +206,7 @@ def keterangan(v: dict) -> str:
            BELUM: "⚠️ Morph belum diperiksa karena pemeriksanya tidak menjawab. Tonton dulu sebelum dipakai."}.get(
         v["cek"], f"⚠️ Masih ada morph setelah {v['ulang']} kali dibuat ulang: {v['cek']} Sebaiknya jangan dipakai; coba adegan yang lebih sederhana.")
     return "\n".join([f"🎞️ V{v['id']} {v['judul']}", *([f"Untuk K{v['konten_id']}"] if v["konten_id"] else []), "", v["adegan"], "", cek, "",
-                      f"Klip suasana buatan AI ({v['mesin'] or 'WanGP'}), bukan rekaman produk. Gabungkan dengan video produk asli, dan nyalakan label konten AI saat memposting.",
+                      f"Klip suasana ({v['mesin'] or 'WanGP'}), bukan rekaman produk. Gabungkan dengan video produk asli.",
                       *([f"Versi lain: /video K{v['konten_id']} arahan"] if v["konten_id"] else [])])
 
 
