@@ -144,8 +144,8 @@ class Waktu(unittest.TestCase):
         js = D.halaman().decode(); self.assertIn("function layar(", js); self.assertNotIn("function orang(", js)
         for x in (*D.SIKAP,): self.assertIn(f"{x}:[[", js)
         for x in D.LATAR: self.assertRegex(js, rf"[\n{{]{x}:\(t,m\)")
+@unittest.skipUnless(Path(A.CHROME).exists(), "butuh Chrome")
 class Gambar(unittest.TestCase):
-    @unittest.skipUnless(Path(A.CHROME).exists(), "butuh Chrome")
     def test_semua_susunan_tergambar(self):
         """Setiap letak, tempat, sikap, dan jumlah tokoh benar-benar digambar; satu galat di drama.js menggagalkan uji ini."""
         orang = [{"nama": n, "ekspresi": D.EKSPRESI[i % len(D.EKSPRESI)], "sikap": s} for i, (n, s) in enumerate(zip(D.TOKOH, D.SIKAP * 3))]
