@@ -28,11 +28,13 @@ Gagal = posting.Gagal
 PAKET = "com.shopee.id"
 LINK = re.compile(r"https://s\.shopee\.co\.id/\w+")
 MIN_TERJUAL = 100
+PER_RISET = 3  # produk baru yang dicari dari ide tiap hari, supaya videonya tidak mengulang barang yang sama
 
 SKEMA_PILIH = {"type": "object", "additionalProperties": False, "required": ["nomor", "mudah_video", "alasan"], "properties": {
     "nomor": {"type": "integer"}, "mudah_video": {"type": "integer"}, "alasan": {"type": "string"}}}
 ATURAN_PILIH = """Kamu Agen Riset untuk affiliate Shopee di Indonesia. Pilih SATU produk dari daftar bernomor yang paling layak dibuatkan video animasi pendek.
 - Harus sesuai dengan salah satu ide. Utamakan yang banyak terjual, komisinya baik, namanya jelas, dan kegunaannya mudah diperlihatkan.
+- Bila fokus terisi, barangnya harus sesuai fokus itu. Jangan memilih barang yang sejenis dengan produk_yang_sudah_ada, walaupun tokonya atau mereknya berbeda.
 - Jangan memilih barang tiruan merek, obat, suplemen, kosmetik berklaim, produk bayi, rokok, senjata, atau barang dewasa.
 - mudah_video: 1 sampai 5. alasan: satu kalimat, tanpa angka yang tidak ada di daftar.
 - Bila tidak ada yang layak, isi nomor 0.
@@ -220,8 +222,9 @@ def ambil_album(k: dict, banyak: int = 5) -> list[bytes]:
                 foto[n] = b
         if len(foto) >= banyak:
             break
-    posting._sh("input keyevent KEYCODE_BACK")
-    posting._tidur(2)
+    if posting.cari(posting.layar(), "Salin Link"):  # menunya kadang sudah tertutup; menekan kembali lagi akan keluar dari hasil pencarian
+        posting._sh("input keyevent KEYCODE_BACK")
+        posting._tidur(2)
     return [foto[n] for n in sorted(foto)][:banyak]
 
 
@@ -232,18 +235,33 @@ def ambil_foto(nama: str) -> list[bytes]:
     return [f for f in (utama, *ambil_album(k)) if f]
 
 
+def teks_promo(l: list[dict], belakang: list[dict]) -> str:
+    """Teks promosi di menu bagikan. Banyak produk tidak punya; nama produk lain yang terlihat di belakang menu tidak boleh terbaca sebagai gantinya."""
+    lama = {b["teks"] for b in belakang}
+    return max((b["teks"] for b in l if b["kotak"][1] > 1350 and b["kotak"][3] < 1700 and len(b["teks"]) > 40 and b["teks"] not in lama), key=len, default="")
+
+
+def baca_info(nama: str, l: list[dict]) -> str | None:
+    """Link dari hasil Salin Info ("Cek NAMA dengan harga Rp... https://..."), hanya bila namanya persis produk ini."""
+    for b in l:
+        if (m := re.search(r"Cek (.+) dengan harga", b["teks"], re.S)) and (k := LINK.search(b["teks"])):
+            if not sama(nama, m[1]):
+                raise Gagal("menu bagikan yang terbuka bukan untuk produk ini")
+            return k[0]
+    return None
+
+
 def ambil_link(nama: str) -> tuple[str, str]:
-    """Di halaman hasil pencarian: -> (link komisi, teks promosi dari Shopee)."""
-    k, _ = cari_kartu(nama)
+    """Di halaman hasil pencarian: -> (link komisi, teks promosi dari Shopee atau kosong)."""
+    k, belakang = cari_kartu(nama)
     posting._sh("input tap {} {}".format(*k["bagikan"]))
-    s = posting.tunggu("Salin Link", detik=15)
+    posting.tunggu("Salin Link", detik=15)
+    posting._tidur(2)
     l = posting.layar()
-    if not posting.cari(l, "Bagikan & Dapatkan Komisi"):
+    s = posting.cari(l, "Salin Info")
+    if not s or not posting.cari(l, "Bagikan & Dapatkan Komisi"):
         raise Gagal("menu bagikan affiliate tidak terbuka")
-    s = posting.cari(l, "Salin Link") or s
-    promo = max((b["teks"] for b in l if b["kotak"][1] > 1350 and b["kotak"][3] < 1700), key=len, default="")
-    if not mirip(nama, promo):
-        raise Gagal("menu bagikan yang terbuka bukan untuk produk ini")
+    promo = teks_promo(l, belakang)
     posting._sh(f"input tap {(s['kotak'][0] + s['kotak'][2]) // 2} {s['kotak'][1] - 90}")
     posting._tidur(3)
     if posting.cari(posting.layar(), "Bagikan & Dapatkan Komisi"):
@@ -254,9 +272,8 @@ def ambil_link(nama: str) -> tuple[str, str]:
     posting._tidur(3)
     posting._sh("input keyevent KEYCODE_MOVE_END; input keyevent 279")
     posting._tidur(2)
-    for b in posting.layar():
-        if m := LINK.search(b["teks"]):
-            return m[0], bersih(promo)
+    if link := baca_info(nama, posting.layar()):
+        return link, bersih(promo)
     raise Gagal("link komisi tidak tersalin")
 
 
@@ -304,11 +321,19 @@ def link_produk(id_: int) -> tuple[str, str]:
 
 # ---------- Pekerjaan ----------
 
-def antrekan(kata: str = "") -> str:
+def antrekan_ide(ide: list[dict]):
+    """Satu pekerjaan per ide, jadi satu ide yang gagal tidak menghentikan yang lain."""
+    with inti.ubah() as db:
+        for i, u in enumerate(ide[:PER_RISET]):
+            inti.antre(db, f"pilih:{time.time():.0f}:{i}", "pilih_produk", {"kata": u["kata_kunci"][:80]})
+
+
+def antrekan(kata: str = "", bebas: bool = False) -> str:
+    """bebas: diminta manusia, jadi barang yang sejenis dengan produk lama tetap boleh."""
     with inti.ubah() as db:
         if db.execute("SELECT 1 FROM pekerjaan WHERE jenis='pilih_produk' AND status IN('antri','jalan')").fetchone():
             return "Agen Riset masih memilih produk. Hasilnya masuk ke topik Riset Produk."
-        inti.antre(db, f"pilih:{time.time():.0f}", "pilih_produk", {"kata": kata[:80]})
+        inti.antre(db, f"pilih:{time.time():.0f}", "pilih_produk", {"kata": kata[:80], "bebas": bebas})
     return "Agen Riset mencari produk di Shopee Affiliate lewat HP. Hasilnya masuk ke topik Riset Produk, biasanya 3-5 menit."
 
 
@@ -318,25 +343,52 @@ def pilih(d: dict, tanya, kirim):
     if not ide:
         raise RuntimeError("belum ada ide produk")
     with inti.buka() as db:
-        ada = {r[0].lower() for r in db.execute("SELECT nama FROM produk")}
+        ada = [r[0] for r in db.execute("SELECT nama FROM produk ORDER BY id DESC")]
+    bebas = bool(d.get("bebas") and d.get("kata"))
+    pernah = lambda n: any(n.lower() == a.lower() if bebas else inti.sejenis(n, a) for a in ada)
     try:
         with posting.pakai_hp():
             calon: list[dict] = []
             buka_affiliate()
             for u in ide:
-                cari(u["kata_kunci"])
-                calon += [k | {"kata": u["kata_kunci"]} for k in hasil_cari() if (k["terjual"] or 0) >= MIN_TERJUAL and k["nama"].lower() not in ada][:10]
-                kembali_ke_utama()
+                dapat: list[dict] = []
+                for kata in dict.fromkeys((u["kata_kunci"], " ".join(u["kata_kunci"].split()[:2]))):  # kata yang terlalu rinci hasilnya sedikit
+                    cari(kata)
+                    dapat += [k | {"kata": kata} for k in hasil_cari() if (k["terjual"] or 0) >= MIN_TERJUAL and not pernah(k["nama"]) and k["nama"] not in [c["nama"] for c in dapat]]
+                    kembali_ke_utama()
+                    if len(dapat) >= 5:
+                        break
+                calon += dapat[:10]
             if not calon:
                 return kirim("riset", "🛒 Belum ada produk affiliate yang cocok untuk: " + ", ".join(u["kata_kunci"] for u in ide) + ".\nCoba kata lain: /hp produk rak bumbu")
-            r, _ = tanya(ATURAN_PILIH, {"ide": [u["nama"] for u in ide], "produk": {str(i): {k: c[k] for k in ("nama", "harga", "terjual", "komisi_persen")} for i, c in enumerate(calon, 1)}}, SKEMA_PILIH, "pilih", penulis=True)
-            n = int(r["nomor"])
-            if not 1 <= n <= len(calon):
-                return kirim("riset", "🛒 Agen Riset tidak menemukan produk yang layak hari ini.\nCoba kata lain: /hp produk rak bumbu")
-            c = calon[n - 1]
-            cari(c["kata"])
-            foto = ambil_foto(c["nama"])
-            link, promo = ambil_link(c["nama"])
+            pilihan, galat, sisa = None, None, calon
+            for _ in range(3):  # produk tanpa keterangan hanya dipakai bila tidak ada yang lain, supaya isi videonya tidak dikarang
+                r, _m = tanya(ATURAN_PILIH, {"ide": [u["nama"] for u in ide]} | ({} if bebas else {"fokus": inti.setelan().get("fokus", ""), "produk_yang_sudah_ada": ada[:40]}) | {"produk": {str(i): {k: c[k] for k in ("nama", "harga", "terjual", "komisi_persen")} for i, c in enumerate(sisa, 1)}}, SKEMA_PILIH, "pilih", penulis=True)
+                n = int(r["nomor"])
+                if not 1 <= n <= len(sisa):
+                    break
+                c = sisa[n - 1]
+                sisa = [x for x in sisa if x is not c]
+                try:
+                    cari(c["kata"])
+                    link, promo = ambil_link(c["nama"])
+                    if promo or not pilihan:
+                        pilihan = (c, r, link, promo)
+                except Gagal as e:
+                    galat = e
+                kembali_ke_utama()
+                if not sisa or pilihan and pilihan[3]:
+                    break
+            if not pilihan and galat:
+                raise galat
+            if not pilihan:
+                return kirim("riset", "🛒 Agen Riset tidak menemukan produk yang layak untuk: " + ", ".join(u["kata_kunci"] for u in ide) + f".\nAlasan: {str(r['alasan'])[:300]}\nCoba kata lain: /hp produk rak bumbu")
+            c, r, link, promo = pilihan
+            try:
+                cari(c["kata"])
+                foto = ambil_foto(c["nama"])
+            except Gagal:  # diambil lagi sebelum naskahnya ditulis
+                foto = []
     except Gagal as e:
         return kirim("riset", f"⚠️ Pemilihan produk lewat HP berhenti: {e}.\nCoba lagi: /hp produk" + (f" {d['kata']}" if d.get("kata") else ""))
     try:
@@ -345,7 +397,7 @@ def pilih(d: dict, tanya, kirim):
         return kirim("riset", f"⚠️ Produk \"{c['nama'][:80]}\" tidak dipakai: {e}.")
     try:
         id_ = inti.catat_produk({"url": url, "nama": c["nama"], "harga": c["harga"], "komisi_persen": c["komisi_persen"], "terjual": c["terjual"], "mudah_video": min(5, max(1, int(r["mudah_video"]))),
-                             "fakta": promo, "sumber": f"Shopee Affiliate, {datetime.now():%d/%m/%Y}", "catatan_internal": " ".join(str(r["alasan"]).split())[:300]})
+                             "fakta": promo or c["nama"], "sumber": f"Shopee Affiliate, {datetime.now():%d/%m/%Y}", "catatan_internal": " ".join(str(r["alasan"]).split())[:300]})
     except inti.Salah as e:
         return kirim("riset", f"🛒 Pilihan hari ini tidak dipakai lagi: {e}")
     inti.setujui_otomatis(id_, link)
@@ -413,6 +465,7 @@ def kerjakan_foto(d: dict, kirim):
     pesan = f"📸 Foto asli P{id_} ({p['nama'][:60]}) berhasil disimpan oleh Hermes ({len(foto)} foto)."
     if d.get("lanjut_drama"):
         try:
+            inti.cek_segar(id_)
             if __package__:
                 from . import harian as _harian
             else:

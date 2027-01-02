@@ -29,6 +29,8 @@ class Atur(unittest.TestCase):
         self.a("jumlah 3"); n = atur.riwayat()[0]["id"]; self.a("jumlah 5"); self.a(f"kembali {n}"); self.assertEqual(inti.setelan(), {}); self.assertIn("Tidak ada", self.a("kembali"))
     def test_bawaan(self):
         self.a("topik alat dapur"); self.assertEqual(inti.setelan()["topik"], "alat dapur"); self.a("topik bawaan"); self.assertEqual(inti.setelan(), {}); self.assertIn("memang sudah", self.a("topik bawaan"))
+    def test_fokus(self):
+        self.assertIn("fokus riset produk", self.a("fokus barang habis pakai untuk perempuan")); self.assertEqual(inti.bahan_riset(__import__("datetime").datetime.now())["fokus"], "barang habis pakai untuk perempuan")
     def test_gaya_hanya_ke_penulis(self):
         self.a("gaya sebut produk ini terbaik"); self.llm.antre = [BAIK | {"hook": "Rak terbaik!"}, LOLOS] * 2; self.habis()
         teks = [p["input"][0]["text"] for p in self.llm.panggil]; self.assertIn("gaya_bahasa", teks[0]); self.assertNotIn("gaya_bahasa", teks[1]); self.assertIn("DITAHAN", self.kirim[-1][1])

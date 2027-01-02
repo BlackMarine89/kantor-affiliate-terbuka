@@ -47,6 +47,8 @@ def _buat(a):
     kode, topik = str(a.get("produk") or "").strip().upper(), " ".join(str(a.get("topik") or "").split())
     if kode and not re.fullmatch(r"P\d{1,9}", kode):
         raise inti.Salah("Kode produk contohnya P1.")
+    if kode:
+        inti.cek_segar(int(kode[1:]))
     return {"hasil": harian.perintah(" ".join(x for x in (str(a.get("jenis", "")), kode, topik) if x), "agen")}
 
 
@@ -143,7 +145,7 @@ def _hp(raw="", *_):
         hp.atur_layar(p[1] == "nyala")
         return "Layar HP bisa dilihat lagi di dashboard." if p[1] == "nyala" else "Layar HP tidak lagi tampil di dashboard. Nyalakan lagi: /hp layar nyala"
     if p[:1] == ["produk"]:
-        return shopee_hp.antrekan(" ".join(p[1:]))
+        return shopee_hp.antrekan(" ".join(p[1:]), bebas=True)
     if (jawab := hp_agen.perintah(p) or posting.perintah(p)) is not None:
         return jawab
     if p:
@@ -218,7 +220,7 @@ def register(ctx):
          {"type": "object", "properties": {"kata": {"type": "string", "description": "Kata kunci pencarian 2-5 kata. Kosongkan untuk memakai ide produk terbaru."}}}, lambda a: {"hasil": shopee_hp.antrekan(" ".join(str(a.get("kata") or "").split()))}),
         ("konten_buat", "Mulai membuat satu video konten harian (kode C) bila Pemilik atau Rekan memintanya di percakapan ini. Hasilnya masuk ke topik Persetujuan dan tidak diposting sebelum disetujui manusia. Baca skill konten-video-kantor untuk memilih jenis dan menyusun topiknya.",
          {"type": "object", "required": ["jenis"], "properties": {"jenis": {"type": "string", "enum": list(harian.NAMA)}, "topik": {"type": "string", "description": "Topik atau ide cerita, paling panjang 180 karakter. Kosongkan untuk cerita dan produk, atau bila bebas."},
-                                                                    "produk": {"type": "string", "description": "Kode produk yang sudah disetujui, contoh P1. Hanya untuk drama dan produk."}}}, _buat),
+                                                                    "produk": {"type": "string", "description": "Kode produk yang sudah disetujui, contoh P1. Hanya untuk drama dan produk. Produk yang sama atau sejenis tidak boleh dipakai lagi dalam 14 hari; pilih yang belum dipakai."}}}, _buat),
         ("papan_lihat", "Lihat papan kerja: produk, konten, dan pekerjaan yang sedang berjalan.", kosong, _papan),
         ("kinerja_lihat", "Lihat komisi yang tercatat per marketplace dan per konten.", kosong, lambda a: inti.kinerja()),
         ("shopee_impor", "Impor massal produk & link Shopee Affiliate dari tempelan Tautan Massal / daftar link / file CSV Shopee ke bank produk kantor.db (0 CAPTCHA, anti duplikat).", impor_shopee.SKEMA, impor_shopee.impor),

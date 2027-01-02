@@ -83,6 +83,15 @@ class Uji(unittest.TestCase):
         tanpa = produk(judul="Spatula silikon"); self.llm.antre = [tanpa, LOLOS, tanpa | {"caption": "Cek dulu. Link affiliate di bio. #dapur"}, LOLOS]; self.orang("harian", "produk"); self.habis()
         self.assertEqual(self.llm.antre, []); self.assertIn("affiliate", self.buat.call_args[0][1]); self.assertEqual(self.riset.call_count, 0)
         self.orang("setuju", "C1"); self.habis(); self.assertIn("link produk", self.kirim[-1][1])
+    def test_produk_tidak_berulang(self):
+        for i, n in enumerate(("Rak Bumbu Dapur Kayu", "Rak Bumbu Dapur Besi", "Kapas Wajah Lembut")): inti.catat_produk({"url": f"https://shopee.co.id/p{i}", "nama": n, "fakta": "x"})
+        with inti.ubah() as db: db.execute("UPDATE produk SET status='disetujui'"); db.execute("INSERT INTO harian(jenis,produk_id,status,dibuat) VALUES('drama',1,'tayang',?)", (inti.kini(),))
+        with inti.buka() as db: self.assertEqual(inti.produk_segar(db), [3])  # rak kedua sejenis dengan yang baru tayang
+        with self.assertRaises(inti.Salah) as e: kantor._buat({"jenis": "drama", "produk": "P2"})
+        self.assertIn("P3", str(e.exception)); self.assertIn("mulai", self.orang("harian", "drama P1"))  # manusia boleh memaksa
+        with inti.ubah() as db:
+            db.execute("DELETE FROM harian WHERE id>1"); self.assertEqual(H._pilih(db, "drama+produk")[1], {"produk_id": 3}); db.execute("UPDATE harian SET dibuat='2026-01-01'"); self.assertEqual(inti.produk_segar(db), [3, 2, 1])
+            db.execute("UPDATE harian SET dibuat=?,status='ditolak'", (inti.kini(),)); self.assertEqual(len(inti.produk_segar(db)), 3)
     def test_jadwal(self):
         with mock.patch.object(inti, "JADWAL", {"harian": HARIAN}):
             t = datetime(2026, 12, 28, 6, 5); inti.jadwalkan(t); inti.jadwalkan(t); self.llm.antre = [SAH, ilmu(), LOLOS]

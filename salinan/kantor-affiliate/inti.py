@@ -10,7 +10,7 @@ import re
 import sqlite3
 import time
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import NamedTuple
 from urllib.parse import urlsplit
@@ -675,10 +675,38 @@ def rekap(t: datetime) -> str:
     return f"🌙 Rekap {t:%d/%m/%Y}\n\n" + "\n".join(baris) + "\n\nPosisi papan\n" + ringkasan()
 
 
+JEDA_PRODUK = 14  # hari; selama itu produk yang sama atau sejenis tidak dibuatkan video lagi (permintaan Rekan, 2 Januari 2027)
+_UMUM = set("dan untuk dengan isi pcs pack paket bonus gratis free murah premium original ori wanita perempuan cewek pria anak dewasa ukuran size besar kecil warna motif".split())
+
+
+def sejenis(a: str, b: str) -> bool:
+    """Dua nama barang yang sama jenisnya, misalnya dua rak bumbu dari toko berbeda."""
+    k = lambda s: set([w for w in re.findall(r"[a-z]{3,}", s.lower()) if w not in _UMUM][:5])
+    return a.strip().lower() == b.strip().lower() or len(k(a) & k(b)) >= 2
+
+
+def produk_segar(db) -> list[int]:
+    """Produk disetujui yang belum dipakai video dalam JEDA_PRODUK hari, termasuk yang sejenis. Yang paling baru di depan."""
+    sejak = (datetime.now() - timedelta(days=JEDA_PRODUK)).strftime("%Y-%m-%d")
+    dipakai = [r[0] for r in db.execute("SELECT DISTINCT p.nama FROM harian h JOIN produk p ON p.id=h.produk_id WHERE h.status NOT IN('ditolak','direvisi') AND h.dibuat>=?", (sejak,))]
+    return [r["id"] for r in db.execute("SELECT id,nama FROM produk WHERE status='disetujui' ORDER BY id DESC") if not any(sejenis(r["nama"], n) for n in dipakai)]
+
+
+def cek_segar(id_: int):
+    """Untuk permintaan dari agen. Manusia tetap bisa memaksa lewat /harian."""
+    with buka() as db:
+        ambil(db, "produk", id_)
+        segar = produk_segar(db)
+    if id_ not in segar:
+        raise Salah(f"P{id_} atau barang sejenis sudah dipakai video dalam {JEDA_PRODUK} hari terakhir, jadi jangan dipakai dulu. "
+                    + (f"Produk yang belum dipakai: {', '.join(f'P{i}' for i in segar[:8])}." if segar else "Semua produk sudah terpakai: cari yang baru dengan produk_pilih_shopee, atau buat konten tanpa produk.")
+                    + f" Bila Pemilik atau Rekan memang meminta produk ini, mintalah mereka mengirim /harian drama P{id_}.")
+
+
 def bahan_riset(t: datetime) -> dict:
     with buka() as db:
         q = lambda s: [dict(r) for r in db.execute(s)]
-        return {"tanggal": f"{t:%F}",
+        return {"tanggal": f"{t:%F}", "fokus": setelan().get("fokus", ""),
                 "produk_disetujui": [r["nama"] for r in q("SELECT nama FROM produk WHERE status='disetujui' ORDER BY id DESC LIMIT 20")],
                 "produk_ditolak": q("SELECT p.nama,k.alasan FROM produk p JOIN keputusan k ON k.kunci='P'||p.id WHERE p.status='ditolak' ORDER BY p.id DESC LIMIT 20"),
                 "menghasilkan_komisi": q("SELECT p.nama,SUM(m.nilai) komisi FROM komisi m JOIN produk p ON p.id=m.produk_id GROUP BY p.id ORDER BY 2 DESC LIMIT 5"),

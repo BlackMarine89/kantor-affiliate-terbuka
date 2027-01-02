@@ -26,8 +26,8 @@ class Jadwal(unittest.TestCase):
     def test_ide(self):
         self.tayang(); self.llm.antre = [RuntimeError("kuota"), IDE]; kantor._jadwal("riset"); self.habis(); self.assertEqual(self.kirim, [])
         with inti.ubah() as db: db.execute("UPDATE pekerjaan SET mulai_setelah=0")
-        self.habis(); self.assertEqual([t for t, _ in self.kirim], ["riset", "riset"]); self.assertIn("HP tidak tersambung", " ".join(x for _, x in self.kirim)); self.assertEqual(len(inti.usulan_terbaru()), 5)
-        self.llm.antre = [IDE]; kantor._jadwal("riset"); self.habis(); self.assertEqual(len(self.kirim), 2)  # semua ulangan ditolak
+        self.habis(); self.assertEqual([t for t, _ in self.kirim], ["riset"] * 4); self.assertIn("HP tidak tersambung", " ".join(x for _, x in self.kirim)); self.assertEqual(len(inti.usulan_terbaru()), 5)
+        self.llm.antre = [IDE]; kantor._jadwal("riset"); self.habis(); self.assertEqual(len(self.kirim), 4)  # semua ulangan ditolak
     def test_ide_mengaku_laris_dibuang(self):
         self.tayang(); self.llm.antre = [{"ide": [u | {"alasan": "Sedang viral."} for u in IDE["ide"]]}]; kantor._jadwal("riset"); self.habis(); self.assertEqual(self.kirim, [])
     def test_konten_baru(self):

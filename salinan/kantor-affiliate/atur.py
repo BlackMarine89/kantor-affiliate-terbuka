@@ -22,6 +22,7 @@ CARA = """Cara mengubah:
 /atur jumlah 3 (konten baru per hari, 1-5)
 /atur gaya santai dan sedikit lucu
 /atur topik alat dapur dan kebersihan
+/atur fokus barang habis pakai untuk perempuan (produk yang dicari tiap hari)
 /atur riwayat
 /atur kembali
 
@@ -45,14 +46,14 @@ def _sebut(kunci: str, nilai: str | None) -> str:
 def _judul(kunci: str) -> str:
     a, _, b = kunci.partition(":")
     return {"jam": f"jam {NAMA.get(b, b)}", "tugas": f"tugas {NAMA.get(b, b)}", "hari": "hari mingguan", "jumlah": "jumlah konten baru per hari",
-            "gaya": "gaya konten", "topik": "topik riset mingguan", "jadwal": "seluruh jadwal", "perbaikan": "laporan eror ke Claude"}[a]
+            "gaya": "gaya konten", "topik": "topik riset mingguan", "fokus": "fokus riset produk", "jadwal": "seluruh jadwal", "perbaikan": "laporan eror ke Claude"}[a]
 
 
 def ringkasan() -> str:
     s = inti.setelan()
     baris = [f"{j.jam:02d}.00 {NAMA[n]}: {j.judul}" + (f", tiap {inti.HARI[j.hari]}" if j.hari is not None else "") + ("" if j.nyala else " (mati)") for n, j in inti.jadwal_kini().items()]
     return "\n".join([f"⚙️ Setelan kantor\n\nJadwal{'' if inti.jadwal_nyala() else ' (SEMUA DIMATIKAN, nyalakan: /jadwal nyala)'}", *baris, "",
-                      f"Konten baru per hari: maksimal {_sebut('jumlah', s.get('jumlah'))}", f"Gaya konten: {_sebut('gaya', s.get('gaya'))}", f"Topik riset mingguan: {_sebut('topik', s.get('topik'))}", "", CARA])
+                      f"Konten baru per hari: maksimal {_sebut('jumlah', s.get('jumlah'))}", f"Gaya konten: {_sebut('gaya', s.get('gaya'))}", f"Topik riset mingguan: {_sebut('topik', s.get('topik'))}", f"Fokus riset produk: {_sebut('fokus', s.get('fokus'))}", "", CARA])
 
 
 def riwayat(n: int = 10) -> list[dict]:
@@ -104,7 +105,7 @@ def _baca(raw: str) -> tuple[str, str | None]:
         if not awal and not re.fullmatch(r"[1-5]", isi):
             raise inti.Salah("Jumlah konten baru per hari 1 sampai 5. Untuk menghentikannya: /atur mati konten")
         return "jumlah", None if awal else isi
-    if p in ("gaya", "topik") and isi:
+    if p in ("gaya", "topik", "fokus") and isi:
         if not awal and not 3 <= len(isi) <= 200:
             raise inti.Salah("Tulis 3 sampai 200 karakter.")
         return p, None if awal else isi

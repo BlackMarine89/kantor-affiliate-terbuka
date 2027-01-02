@@ -25,6 +25,7 @@ class Uji(unittest.TestCase):
             db.execute("INSERT INTO setelan VALUES('affiliate_shopee','an_1')")
             db.execute("INSERT INTO usulan(nama,kata_kunci,alasan,ide_video,dibuat) VALUES('Sikat Jendela','sikat celah jendela','a','v','x')")
         self.arah, self.pesan = AFF, []
+        for i in range(1, 9): inti.foto_produk(1, i).unlink(missing_ok=True)
         asli = {n: getattr(s, n) for n in ("_arah", "buka_affiliate", "cari", "hasil_cari", "kembali_ke_utama", "ambil_link", "ambil_foto")}; pakai = posting.pakai_hp
         self.addCleanup(lambda: ([setattr(s, n, f) for n, f in asli.items()], setattr(posting, "pakai_hp", pakai)))
         s._arah = lambda l: self.arah
@@ -35,7 +36,7 @@ class Uji(unittest.TestCase):
 
         @contextmanager
         def bebas(): yield
-        posting.pakai_hp = bebas
+        posting.pakai_hp = bebas; layar = posting.layar; self.layar = LAYAR; posting.layar = lambda: self.layar; self.addCleanup(lambda: setattr(posting, "layar", layar))
 
     def jalan(self, nomor=1, kata=""):
         def tanya(aturan, bahan, *a, **k): self.bahan = bahan; return {"nomor": nomor, "mudah_video": 9, "alasan": "mudah diperlihatkan"}, "m"
@@ -97,6 +98,44 @@ class Uji(unittest.TestCase):
 
     def test_teks_promosi_dibersihkan(self):
         self.assertEqual(s.bersih("Tudung saji, tutup transparan.\n👇 klik di sini https://s.shopee.co.id/1g?exp=1"), "Tudung saji, tutup transparan.")
+
+    def test_sejenis(self):
+        t = ["POL | Tudung Saji Makanan 3 4 5 Susun", "Tudung Saji Makanan Susun Transparan", "Rak Bumbu Dapur Medium Size 2 Susun", "Rak Bumbu Dapur Size MEDIUM || Rak Skincare", "Kapas Wajah Wanita", "Tisu Basah Wanita Isi 50", "An-Najah Sajadah Travel Gulung", "Tas Serut Plastik Travel Pouch"]
+        self.assertEqual([(i, j) for i in range(8) for j in range(i) if inti.sejenis(t[i], t[j])], [(1, 0), (3, 2)])
+
+    def test_barang_sejenis_tidak_ditawarkan(self):
+        with inti.ubah() as db:
+            db.execute("INSERT INTO produk(marketplace,nama,url,url_kunci,dibuat) VALUES('shopee','Kemoceng Sikat Debu Merek Lain','u','u','x')"); db.execute("INSERT INTO setelan VALUES('fokus','perempuan')")
+        self.jalan(0); self.assertNotIn("Kemoceng", str(self.bahan["produk"])); self.assertEqual(self.bahan["fokus"], "perempuan"); self.assertIn("Kemoceng", str(self.bahan["produk_yang_sudah_ada"]))
+        s.pilih({"kata": "kemoceng", "bebas": True}, lambda a, b, *x, **k: (setattr(self, "bahan", b), ({"nomor": 0, "mudah_video": 1, "alasan": ""}, "m"))[1], lambda *x: None); self.assertIn("Kemoceng", str(self.bahan["produk"])); self.assertNotIn("fokus", self.bahan)
+
+    def test_satu_pekerjaan_per_ide(self):
+        s.antrekan_ide([{"kata_kunci": f"kata {i}"} for i in range(5)])
+        with inti.buka() as db: self.assertEqual(db.execute("SELECT COUNT(*) FROM pekerjaan WHERE jenis='pilih_produk'").fetchone()[0], 3)
+
+    def test_kata_rinci_dicoba_lebih_umum(self):
+        kata = []; s.cari = kata.append
+        self.jalan(kata="sikat celah jendela kecil"); self.assertEqual(kata[:2], ["sikat celah jendela kecil", "sikat celah"])
+
+    def test_keterangan_diutamakan(self):
+        s.ambil_link = lambda n: ("https://s.shopee.co.id/contohLink1", "" if n.startswith("Kemoceng") else "Sikat dua sisi dengan pegangan")
+        self.jalan(); p = self.produk()[0]; self.assertIn("ANGOLA", p["nama"]); self.assertEqual(p["fakta"], "Sikat dua sisi dengan pegangan")
+        with inti.ubah() as db: db.execute("DELETE FROM produk")
+        s.ambil_link = lambda n: ("https://s.shopee.co.id/contohLink1", ""); self.jalan(); p = self.produk()[0]; self.assertEqual(p["fakta"], p["nama"]); self.assertIn("Kemoceng", p["nama"])
+
+    def test_link_gagal_mencoba_produk_lain(self):
+        def link(n):
+            if n.startswith("Kemoceng"): raise s.Gagal("tidak tersalin")
+            return "https://s.shopee.co.id/contohLink1", "Sikat"
+        s.ambil_link = link; self.jalan(); self.assertIn("ANGOLA", self.produk()[0]["nama"])
+
+    def test_salin_info(self):
+        n = "Pantyliner Softex Daun Sirih + Vitamin E Longer & Wider 30 pads x 3 Packs"
+        t = lambda x: [b(f"Cek {x} dengan harga Rp39.700. Dapatkan di Shopee sekarang! https://s.shopee.co.id/contohLink2", 400, 154)]
+        self.assertEqual(s.baca_info(n, t(n)), "https://s.shopee.co.id/contohLink2"); self.assertIsNone(s.baca_info(n, LAYAR))
+        with self.assertRaises(s.Gagal): s.baca_info(n, t(n.replace(" x 3 Packs", " - Pantyliner")))
+        lain = b("Hanqi Pantyliner Teratai Salju Herbal Perawatan Kewanitaan", 799, 1568); teks = b("Kapas Wajah Tipis terbuat dari bahan yang lembut dan nyaman", 500, 1620)
+        self.assertEqual((s.teks_promo([lain], [lain]), s.teks_promo([lain, teks], [lain])), ("", teks["teks"]))
 
     def test_antrean_tidak_dobel(self):
         self.assertIn("mencari", s.antrekan("rak")); self.assertIn("masih", s.antrekan())

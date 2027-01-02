@@ -309,8 +309,7 @@ def situs(h: dict) -> list[str]:
 # ---------- Memulai ----------
 
 def _produk_giliran(db):
-    r = db.execute("SELECT p.id FROM produk p LEFT JOIN harian h ON h.produk_id=p.id AND h.status NOT IN('ditolak','direvisi') WHERE p.status='disetujui' GROUP BY p.id ORDER BY COUNT(h.id),MAX(COALESCE(h.id,0)),p.id DESC LIMIT 1").fetchone()
-    return r[0] if r else None
+    return next(iter(inti.produk_segar(db)), None)
 
 
 def _pilih(db, jenis: str) -> tuple[str, dict, str]:
@@ -323,10 +322,10 @@ def _pilih(db, jenis: str) -> tuple[str, dict, str]:
         return ("cerita", {"bagian": n}, "") if n <= len(ALUR) else ("ilmu", {}, f"Cerita {SERI} sudah tamat, jadi diganti ilmu singkat. Beri tahu Claude bila ingin musim baru.")
     if jenis == "produk":
         r = _produk_giliran(db)
-        return ("produk", {"produk_id": r}, "") if r else ("ilmu", {}, "Belum ada produk yang disetujui, jadi diganti ilmu singkat. Pilih produk: /hp produk")
+        return ("produk", {"produk_id": r}, "") if r else ("ilmu", {}, "Belum ada produk yang baru, jadi diganti ilmu singkat. Pilih produk: /hp produk")
     if jenis == "drama+produk":
         r = _produk_giliran(db)
-        return ("drama", {"produk_id": r}, "") if r else ("drama", {}, "Belum ada produk yang disetujui, jadi dramanya tanpa produk.")
+        return ("drama", {"produk_id": r}, "") if r else ("drama", {}, "Belum ada produk yang baru, jadi dramanya tanpa produk.")
     return jenis, {}, ""
 
 
